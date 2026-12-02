@@ -1547,16 +1547,23 @@
     });
     requestRender();
   }
-  function highlightCurrent() { labelData.forEach(l => { l.el.classList.toggle('current', l.id === currentId); l.w = 0; }); requestRender(); }
+  function highlightCurrent() { labelData.forEach(l => { l.el.classList.toggle('current', l.id === currentId); l.w0 = 0; }); requestRender(); }
 
   const tmpV = new THREE.Vector3(), camDir = new THREE.Vector3();
   const pulseEl = $('pulse');
+  // Placement des étiquettes sans clignotement : celles déjà affichées gardent leur place en priorité,
+  // la largeur réservée ne dépend pas de la pastille « +N », et les positions sont arrondies au pixel.
+  const BADGE_W = 30;
+  let labelPrev = new Set();
   function updateLabels() {
     const W = window.innerWidth, H = window.innerHeight;
     camDir.copy(camera.position).normalize();
     const placed = [];
     const cur = labelData.find(l => l.id === currentId);
-    const order = cur ? [cur, ...labelData.filter(l => l !== cur)] : labelData;
+    const shownBefore = labelData.filter(l => l !== cur && labelPrev.has(l));
+    const others = labelData.filter(l => l !== cur && !labelPrev.has(l));
+    const order = cur ? [cur, ...shownBefore, ...others] : [...shownBefore, ...others];
+    const nowShown = new Set();
     const bodyCls = document.body.classList;
     const playing = bodyCls.contains('playing'), hideAll = bodyCls.contains('gaming') || bodyCls.contains('framing') || bodyCls.contains('intro-on');
     const hit = r => placed.some(p => r.x < p.x + p.w + 3 && r.x + r.w + 3 > p.x && r.y < p.y + p.h + 2 && r.y + r.h + 2 > p.y);
@@ -1564,40 +1571,50 @@
     let pulseAt = null;
     for (const l of order) {
       const facing = tmpV.copy(l.pos).normalize().dot(camDir);
-      if (hideAll || facing < 0.25 || (playing && l !== cur)) { l.el.style.visibility = 'hidden'; l.newMore = 0; continue; }
-      if (!l.w) { l.w = l.el.offsetWidth; l.h = l.el.offsetHeight; }
+      // un peu d'hystérésis sur le bord du globe pour éviter les apparitions/disparitions répétées
+      const edge = labelPrev.has(l) ? 0.22 : 0.27;
+      if (hideAll || facing < edge || (playing && l !== cur)) { if (l.vis !== 0) { l.el.style.visibility = 'hidden'; l.vis = 0; } l.newMore = 0; continue; }
+      if (!l.w0) { l.w0 = l.el.offsetWidth - (l.more ? (l.moreEl.offsetWidth + 4) : 0); l.h = l.el.offsetHeight; }
+      const lw = l.w0 + BADGE_W;
       tmpV.copy(l.pos).project(camera);
       const sx = (tmpV.x * 0.5 + 0.5) * W, sy = (-tmpV.y * 0.5 + 0.5) * H;
       if (l === cur) pulseAt = [sx, sy];
-      const cands = [{ x: sx + 7, y: sy - l.h / 2 }, { x: sx - 7 - l.w, y: sy - l.h / 2 }, { x: sx - l.w / 2, y: sy - l.h - 6 }];
+      const cands = [{ x: sx + 7, y: sy - l.h / 2, s: 0 }, { x: sx - 7 - lw, y: sy - l.h / 2, s: 1 }, { x: sx - l.w0 / 2, y: sy - l.h - 6, s: 2 }];
+      if (l.side) cands.unshift(cands.splice(l.side, 1)[0]);   // garde le même côté qu'avant si possible
       let spot = null;
       for (const c of cands) {
-        const r = { x: c.x, y: c.y, w: l.w, h: l.h };
-        if (r.x < 0 || r.y < 0 || r.x + r.w > W || r.y + r.h > H) continue;
+        const r = { x: c.x, y: c.y, w: lw, h: l.h, s: c.s };
+        if (r.x < 0 || r.y < 0 || r.x + l.w0 > W || r.y + r.h > H) continue;
         if (l === cur || !hit(r)) { spot = r; break; }
       }
       l.newMore = 0;
-      if (!spot) { l.el.style.visibility = 'hidden'; hiddenByCrowd.push({ sx, sy }); continue; }
+      if (!spot) { if (l.vis !== 0) { l.el.style.visibility = 'hidden'; l.vis = 0; } hiddenByCrowd.push({ sx, sy }); continue; }
+      l.side = spot.s;
       spot.l = l; spot.ax = sx; spot.ay = sy;
-      placed.push(spot);
+      placed.push(spot); nowShown.add(l);
       if (l.img && !l.img.src && l.img.dataset.lazy) { const im = l.img; Store.src(im.dataset.lazy).then(u => { im.src = u; }).catch(() => im.classList.add('broken')); }
-      l.el.style.visibility = 'visible';
-      l.el.style.opacity = Math.min(1, (facing - 0.25) / 0.2).toFixed(2);
-      l.el.style.transform = `translate(${spot.x.toFixed(1)}px, ${spot.y.toFixed(1)}px)`;
+      if (l.vis !== 1) { l.el.style.visibility = 'visible'; l.vis = 1; }
+      const op = Math.min(1, (facing - 0.22) / 0.2).toFixed(2);
+      if (op !== l.op) { l.el.style.opacity = op; l.op = op; }
     }
+    labelPrev = nowShown;
     // Les lieux masqués faute de place sont comptés sur l'étiquette visible la plus proche (« +3 »)
     for (const h of hiddenByCrowd) {
       let best = null, bd = 90 * 90;
       for (const p of placed) { const d = (p.ax - h.sx) ** 2 + (p.ay - h.sy) ** 2; if (d < bd) { bd = d; best = p; } }
       if (best) best.l.newMore++;
     }
-    let relayout = false;
     for (const l of labelData) {
       const n = l.newMore || 0;
-      if (n !== l.more) { l.more = n; l.moreEl.textContent = n ? '+' + n : ''; l.moreEl.style.display = n ? 'inline-block' : 'none'; l.w = 0; relayout = true; }
+      if (n !== l.more) { l.more = n; l.moreEl.textContent = n ? '+' + n : ''; l.moreEl.style.display = n ? 'inline-block' : 'none'; }
     }
-    if (relayout) requestRender();
-    if (pulseAt && !hideAll) { pulseEl.style.display = 'block'; pulseEl.style.transform = `translate(${pulseAt[0].toFixed(1)}px, ${pulseAt[1].toFixed(1)}px)`; }
+    // position affichée : à gauche du point, l'étiquette est collée au point quelle que soit sa pastille
+    for (const sp of placed) {
+      const l = sp.l, x = sp.s === 1 ? sp.ax - 7 - l.w0 - (l.more ? BADGE_W : 0) : sp.x;
+      const tr = `translate(${Math.round(x)}px, ${Math.round(sp.y)}px)`;
+      if (tr !== l.tr) { l.el.style.transform = tr; l.tr = tr; }
+    }
+    if (pulseAt && !hideAll) { pulseEl.style.display = 'block'; pulseEl.style.transform = `translate(${Math.round(pulseAt[0])}px, ${Math.round(pulseAt[1])}px)`; }
     else pulseEl.style.display = 'none';
   }
 
@@ -4546,7 +4563,7 @@ Pantanal|BR|-17.6|-57.0`.split('\n').map(l => { const [names, c, la, ln, rk] = l
     camera.aspect = window.innerWidth / window.innerHeight;
     camera.updateProjectionMatrix();
     renderer.setSize(window.innerWidth, window.innerHeight);
-    labelData.forEach(l => l.w = 0);
+    labelData.forEach(l => l.w0 = 0);
   });
 
   // ═════════════════════════════════════════════════════════════════════
@@ -4562,7 +4579,7 @@ Pantanal|BR|-17.6|-57.0`.split('\n').map(l => { const [names, c, la, ln, rk] = l
     const W = window.innerWidth, H = window.innerHeight;
     if (want === 'up') camera.setViewOffset(W, H, 0, H * 0.27, W, H); else camera.clearViewOffset();
     camera.updateProjectionMatrix();
-    labelData.forEach(l => l.w = 0);
+    labelData.forEach(l => l.w0 = 0);
     requestRender();
   }
   // Rendu à la demande : le globe n'est redessiné que lorsqu'il bouge (économise batterie et processeur)
