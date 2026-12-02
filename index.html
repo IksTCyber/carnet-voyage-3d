@@ -4073,6 +4073,13 @@ Pantanal|BR|-17.6|-57.0`.split('\n').map(l => { const [names, c, la, ln, rk] = l
       client_id: GDRIVE_CLIENT_ID, scope: GD_SCOPES,
       callback: r => {
         if (!r || r.error || !r.access_token) { Sync.pending && Sync.pending.rej(new Error((r && r.error) || 'auth')); Sync.pending = null; return; }
+        // l'utilisateur a pu décocher la case « Google Drive » sur l'écran de Google
+        const o2 = google.accounts.oauth2;
+        if (o2.hasGrantedAllScopes && !o2.hasGrantedAllScopes(r, 'https://www.googleapis.com/auth/drive.file')) {
+          Sync.needConsent = true; const e = new Error('scope'); e.scope = true;
+          Sync.pending && Sync.pending.rej(e); Sync.pending = null; return;
+        }
+        Sync.needConsent = false;
         Sync.token = r.access_token; Sync.exp = Date.now() + (+r.expires_in || 3600) * 1000;
         try { localStorage.setItem('gd-token', JSON.stringify({ v: Sync.token, exp: Sync.exp })); } catch (e) {}
         Sync.pending && Sync.pending.res(Sync.token); Sync.pending = null;
@@ -4087,14 +4094,22 @@ Pantanal|BR|-17.6|-57.0`.split('\n').map(l => { const [names, c, la, ln, rk] = l
     if (!c) return Promise.reject(new Error('gis'));
     return new Promise((res, rej) => {
       Sync.pending = { res, rej };
-      c.requestAccessToken({ prompt: Sync.on ? '' : 'consent', hint: Sync.email || undefined });
+      c.requestAccessToken({ prompt: Sync.on && !Sync.needConsent ? '' : 'consent', hint: Sync.email || undefined });
     });
   }
   async function gfetch(url, opts = {}) {
     if (!tokenOk()) { const e = new Error('auth'); e.auth = true; throw e; }
     const r = await fetch(url, { ...opts, headers: { ...(opts.headers || {}), Authorization: 'Bearer ' + Sync.token } });
     if (r.status === 401) { Sync.token = null; const e = new Error('auth'); e.auth = true; throw e; }
-    if (!r.ok) throw new Error('Drive ' + r.status);
+    if (!r.ok) {
+      let reason = '';
+      try { const j = await r.json(); reason = (j.error && ((j.error.errors && j.error.errors[0] && j.error.errors[0].reason) || j.error.status || j.error.message)) || ''; } catch (x) {}
+      if (r.status === 403 && /insufficient|scope/i.test(reason)) {
+        Sync.token = null; Sync.needConsent = true; try { localStorage.removeItem('gd-token'); } catch (x) {}
+        const e = new Error('scope'); e.auth = true; e.scope = true; throw e;
+      }
+      const e = new Error('Drive ' + r.status + (reason ? ' ' + reason : '')); e.detail = r.status + (reason ? ' · ' + reason : ''); throw e;
+    }
     return r;
   }
   async function gdEnsureFolder() {
@@ -4198,8 +4213,9 @@ Pantanal|BR|-17.6|-57.0`.split('\n').map(l => { const [names, c, la, ln, rk] = l
       if (first) hydrate(document.body);
     } catch (e) {
       console.warn(e);
-      if (e.auth) setSyncState('auth');
-      else { setSyncState('error'); if (opts.verbose) toast(L('☁️ La synchronisation a échoué. Vérifie ta connexion.', '☁️ Sync failed. Check your connection.', {pt: `☁️ A sincronização falhou. Verifique sua conexão.`, es: `☁️ La sincronización falló. Comprueba tu conexión.`, it: `☁️ Sincronizzazione non riuscita. Controlla la connessione.`, de: `☁️ Synchronisierung fehlgeschlagen. Prüfe deine Verbindung.`})); }
+      if (e.scope) { setSyncState('auth'); toast(L('☁️ Google n’a pas donné l’accès à ton Drive. Touche « Synchroniser maintenant » et, sur l’écran de Google, coche bien la case « Google Drive ».', '☁️ Google did not grant access to your Drive. Tap “Sync now” and, on the Google screen, make sure to tick the “Google Drive” box.', {pt: `☁️ O Google não deu acesso ao seu Drive. Toque em “Sincronizar agora” e, na tela do Google, marque a caixa “Google Drive”.`, es: `☁️ Google no dio acceso a tu Drive. Toca “Sincronizar ahora” y, en la pantalla de Google, marca la casilla “Google Drive”.`, it: `☁️ Google non ha dato accesso al tuo Drive. Tocca “Sincronizza ora” e, nella schermata di Google, spunta la casella “Google Drive”.`, de: `☁️ Google hat keinen Zugriff auf dein Drive gegeben. Tippe auf „Jetzt synchronisieren“ und setze im Google-Fenster das Häkchen bei „Google Drive“.`}), 9000); }
+      else if (e.auth) setSyncState('auth');
+      else { setSyncState('error'); if (opts.verbose) toast(L('☁️ La synchronisation a échoué. Vérifie ta connexion.', '☁️ Sync failed. Check your connection.', {pt: `☁️ A sincronização falhou. Verifique sua conexão.`, es: `☁️ La sincronización falló. Comprueba tu conexión.`, it: `☁️ Sincronizzazione non riuscita. Controlla la connessione.`, de: `☁️ Synchronisierung fehlgeschlagen. Prüfe deine Verbindung.`}) + (e.detail ? ' (' + e.detail + ')' : '')); }
     } finally {
       Sync.busy = false;
       if (Sync.again) { Sync.again = false; scheduleSync(1500); }
@@ -4252,7 +4268,7 @@ Pantanal|BR|-17.6|-57.0`.split('\n').map(l => { const [names, c, la, ln, rk] = l
       if (!wasOn) { Sync.last = 0; lsSet('gd-last', '0'); }
       if (fromDialog || $('sync-box')) renderSyncBox();
       await syncNow({ verbose: true });
-    }).catch(e => { console.warn(e); toast(L('Connexion à Google annulée.', 'Google sign-in cancelled.', {pt: `Login no Google cancelado.`, es: `Inicio de sesión con Google cancelado.`, it: `Accesso a Google annullato.`, de: `Google-Anmeldung abgebrochen.`})); });
+    }).catch(e => { console.warn(e); if (e && e.scope) { toast(L('☁️ Google n’a pas donné l’accès à ton Drive. Touche « Synchroniser maintenant » et, sur l’écran de Google, coche bien la case « Google Drive ».', '☁️ Google did not grant access to your Drive. Tap “Sync now” and, on the Google screen, make sure to tick the “Google Drive” box.', {pt: `☁️ O Google não deu acesso ao seu Drive. Toque em “Sincronizar agora” e, na tela do Google, marque a caixa “Google Drive”.`, es: `☁️ Google no dio acceso a tu Drive. Toca “Sincronizar ahora” y, en la pantalla de Google, marca la casilla “Google Drive”.`, it: `☁️ Google non ha dato accesso al tuo Drive. Tocca “Sincronizza ora” e, nella schermata di Google, spunta la casella “Google Drive”.`, de: `☁️ Google hat keinen Zugriff auf dein Drive gegeben. Tippe auf „Jetzt synchronisieren“ und setze im Google-Fenster das Häkchen bei „Google Drive“.`}), 9000); renderSyncBox(); return; } toast(L('Connexion à Google annulée.', 'Google sign-in cancelled.', {pt: `Login no Google cancelado.`, es: `Inicio de sesión con Google cancelado.`, it: `Accesso a Google annullato.`, de: `Google-Anmeldung abgebrochen.`})); });
   }
   function disconnectDrive() {
     try { if (Sync.token && window.google && google.accounts.oauth2.revoke) google.accounts.oauth2.revoke(Sync.token, () => {}); } catch (e) {}
