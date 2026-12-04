@@ -199,6 +199,11 @@
     .card-note.placeholder { color: #a39a90; font-style: italic; }
     .section-title { margin: 16px 0 8px; font-size: 0.74rem; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: #8a8077; }
     .photo-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+    .recap-years { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 10px; margin: 14px 0 4px; }
+    .recap-year { border: 1px solid rgba(0,0,0,.08); background: #fff; border-radius: 14px; padding: 12px 8px; cursor: pointer; display: flex; flex-direction: column; align-items: center; gap: 2px; font: inherit; }
+    .recap-year b { font-family: Fraunces, Georgia, serif; font-size: 1.6rem; color: var(--ink); }
+    .recap-year small { color: #7a6f64; }
+    .recap-year:hover { border-color: var(--accent); box-shadow: 0 4px 14px rgba(0,0,0,.08); }
     .visit-head { font-weight: 600; font-size: .85rem; margin: 12px 0 6px; color: var(--ink); }
     .visit-head small { font-weight: 400; color: var(--muted, #7a6f64); }
     .visit-head:first-of-type { margin-top: 4px; }
@@ -573,6 +578,7 @@
     <div class="sep"></div>
     <button class="mi" onclick="menuDo(openIntro)">🎬 <span data-en="Show the intro<small>The opening to impress your friends</small>" data-pt="Mostrar a intro&lt;small&gt;A abertura para impressionar os amigos&lt;/small&gt;" data-es="Mostrar la intro&lt;small&gt;La apertura para impresionar a tus amigos&lt;/small&gt;" data-it="Mostra l&#x27;intro&lt;small&gt;L&#x27;apertura per stupire gli amici&lt;/small&gt;" data-de="Intro zeigen&lt;small&gt;Der Auftakt, um Freunde zu beeindrucken&lt;/small&gt;">Lancer l'intro<small>L'ouverture pour impressionner tes amis</small></span></button>
     <button class="mi" onclick="menuDo(startGame)">🎯 <span data-en="Guess where I was<small>A game for your friends</small>" data-pt="Adivinhe onde eu estava&lt;small&gt;Um jogo para os amigos&lt;/small&gt;" data-es="Adivina dónde estuve&lt;small&gt;Un juego para tus amigos&lt;/small&gt;" data-it="Indovina dov&#x27;ero&lt;small&gt;Un gioco per gli amici&lt;/small&gt;" data-de="Rate, wo ich war&lt;small&gt;Ein Spiel für deine Freunde&lt;/small&gt;">Devine où j'étais<small>Un jeu pour tes amis</small></span></button>
+    <button class="mi" onclick="menuDo(openRecap)">📅 <span data-en="Year in review&lt;small&gt;Your year of travel, like a film&lt;/small&gt;" data-pt="Retrospectiva do ano&lt;small&gt;Seu ano em viagens, como um filme&lt;/small&gt;" data-es="Resumen del año&lt;small&gt;Tu año de viajes, como una película&lt;/small&gt;" data-it="Retrospettiva dell'anno&lt;small&gt;Il tuo anno in viaggio, come un film&lt;/small&gt;" data-de="Jahresrückblick&lt;small&gt;Dein Reisejahr als kleiner Film&lt;/small&gt;">Rétrospective de l'année<small>Ton année en voyages, comme un film</small></span></button>
     <button class="mi" onclick="menuDo(() => openList('trips'))">🧳 <span data-en="My trips<small>Grouped places, routes</small>" data-pt="Minhas viagens&lt;small&gt;Lugares agrupados, roteiros&lt;/small&gt;" data-es="Mis viajes&lt;small&gt;Lugares agrupados, itinerarios&lt;/small&gt;" data-it="I miei viaggi&lt;small&gt;Luoghi raggruppati, itinerari&lt;/small&gt;" data-de="Meine Reisen&lt;small&gt;Gruppierte Orte, Routen&lt;/small&gt;">Mes voyages<small>Lieux regroupés, itinéraires</small></span></button>
     <button class="mi edit-only" onclick="menuDo(openPhotoImport)">📸 <span data-en="Create from my photos<small>Places and dates read from your photos</small>" data-pt="Criar a partir das fotos&lt;small&gt;Lugares e datas lidos das suas fotos&lt;/small&gt;" data-es="Crear desde mis fotos&lt;small&gt;Lugares y fechas leídos de tus fotos&lt;/small&gt;" data-it="Crea dalle mie foto&lt;small&gt;Luoghi e date letti dalle foto&lt;/small&gt;" data-de="Aus meinen Fotos erstellen&lt;small&gt;Orte und Daten aus deinen Fotos&lt;/small&gt;">Créer depuis mes photos<small>Lieux et dates lus dans tes photos</small></span></button>
     <button class="mi" onclick="menuDo(startFrame)">🖼️ <span data-en="Photo frame mode<small>Endless slideshow, ideal on a standing screen</small>" data-pt="Modo porta-retratos&lt;small&gt;Apresentação sem fim, ideal numa tela parada&lt;/small&gt;" data-es="Modo marco de fotos&lt;small&gt;Presentación sin fin, ideal en una pantalla fija&lt;/small&gt;" data-it="Modalità cornice&lt;small&gt;Presentazione infinita, ideale su uno schermo fisso&lt;/small&gt;" data-de="Bilderrahmen-Modus&lt;small&gt;Endlose Diashow, ideal auf einem Standbildschirm&lt;/small&gt;">Mode cadre photo<small>Diaporama continu, idéal sur un écran posé</small></span></button>
@@ -2950,7 +2956,8 @@ Pantanal|BR|-17.6|-57.0`.split('\n').map(l => { const [names, c, la, ln, rk] = l
       </div>
       ${people.length ? `<div class="section-title">${L('Compagnons de voyage', 'Travel companions', {pt: `Companheiros de viagem`, es: `Compañeros de viaje`, it: `Compagni di viaggio`, de: `Reisebegleiter`})}</div><div class="country-chips">${people.map(([n, k]) => `<span style="cursor:pointer" onclick="closeDialog(); setCompanionFilter(${esc(JSON.stringify(n))})">👥 ${esc(n)} · ${k}</span>`).join('')}</div>` : ''}
       ${yKeys.length ? `<div class="section-title">${L('Lieux visités par année', 'Places visited per year', {pt: `Lugares visitados por ano`, es: `Lugares visitados por año`, it: `Luoghi visitati per anno`, de: `Besuchte Orte pro Jahr`})}</div>
-        <div class="years">${yKeys.map(y => `<div class="year" title="${years[y]} ${L('lieu(x)', 'place(s)', {pt: `lugar(es)`, es: `lugar(es)`, it: `luogo/i`, de: `Ort(e)`})}"><small>${years[y]}</small><i style="height:${Math.round(years[y] / yMax * 70)}%"></i><small>${y}</small></div>`).join('')}</div>`
+        <div class="years">${yKeys.map(y => `<div class="year" title="${years[y]} ${L('lieu(x)', 'place(s)', {pt: `lugar(es)`, es: `lugar(es)`, it: `luogo/i`, de: `Ort(e)`})}"><small>${years[y]}</small><i style="height:${Math.round(years[y] / yMax * 70)}%"></i><small>${y}</small></div>`).join('')}</div>
+        <div style="margin-top:12px;text-align:center"><button class="btn btn-ghost" onclick="closeDialog(); openRecap()">📅 ${L("Rétrospective de l'année", 'Year in review', { pt: 'Retrospectiva do ano', es: 'Resumen del año', it: "Retrospettiva dell'anno", de: 'Jahresrückblick' })}</button></div>`
         : `<p class="hint" style="margin-top:14px">${L('Astuce : ajoute la date de tes voyages (ou des photos, la date est lue automatiquement) pour voir ta frise par année.', 'Tip: add the dates of your trips (or photos — the date is read automatically) to see your timeline by year.', {pt: `Dica: adicione as datas das viagens (ou fotos — a data é lida automaticamente) para ver sua linha do tempo por ano.`, es: `Consejo: añade las fechas de tus viajes (o fotos — la fecha se lee automáticamente) para ver tu cronología por año.`, it: `Consiglio: aggiungi le date dei viaggi (o le foto — la data viene letta automaticamente) per vedere la tua cronologia per anno.`, de: `Tipp: Füge die Daten deiner Reisen hinzu (oder Fotos – das Datum wird automatisch gelesen), um deine Zeitleiste nach Jahren zu sehen.`})}</p>`}
       <div class="dialog-actions"><button class="btn btn-primary" onclick="closeDialog()">${L('Fermer', 'Close', {pt: `Fechar`, es: `Cerrar`, it: `Chiudi`, de: `Schließen`})}</button></div>`, true);
   }
@@ -3037,6 +3044,161 @@ Pantanal|BR|-17.6|-57.0`.split('\n').map(l => { const [names, c, la, ln, rk] = l
       console.warn(err);
       $('music-progress').innerHTML = `<p class="hint" style="margin-top:10px;color:#b42318">${L("L'envoi a échoué", 'Upload failed', {pt: `Falha no envio`, es: `Error al subir`, it: `Caricamento non riuscito`, de: `Hochladen fehlgeschlagen`})} (${esc(err && err.code || L('erreur', 'error', {pt: `erro`, es: `error`, it: `errore`, de: `Fehler`}))}). ${L('Réessaie.', 'Try again.', {pt: `Tente de novo.`, es: `Inténtalo de nuevo.`, it: `Riprova.`, de: `Versuche es erneut.`})}</p>`;
     }
+  }
+
+  // ═════════════════════════════════════════════════════════════════════
+  //  RÉTROSPECTIVE DE L'ANNÉE (comme un « Wrapped » : un film de l'année + une image à partager)
+  // ═════════════════════════════════════════════════════════════════════
+  const T6 = (fr, en, pt, es, it, de) => L(fr, en, { pt, es, it, de });
+  // dates (AAAA-MM-JJ) d'un lieu pendant une année : photos de l'année, sinon sa date
+  function yearDates(c, y) {
+    const ds = c.photos.map(p => (p.takenAt || '').slice(0, 10)).filter(d => d.startsWith(y));
+    if (!ds.length && (c.date || '').startsWith(y)) ds.push(c.date.length === 7 ? c.date + '-15' : c.date);
+    return ds.sort();
+  }
+  function recapYears() {
+    const n = new Map();
+    for (const c of cities.filter(isBeen)) {
+      const ys = new Set([...c.photos.map(p => (p.takenAt || '').slice(0, 4)), (c.date || '').slice(0, 4)].filter(y => /^\d{4}$/.test(y)));
+      ys.forEach(y => n.set(y, (n.get(y) || 0) + 1));
+    }
+    return [...n.entries()].sort((a, b) => b[0].localeCompare(a[0]));
+  }
+  function recapData(y) {
+    const list = cities.filter(isBeen).map(c => ({ c, ds: yearDates(c, y) })).filter(x => x.ds.length)
+      .sort((a, b) => a.ds[0].localeCompare(b.ds[0]) || a.c.createdAt - b.c.createdAt);
+    const places = list.map(x => x.c);
+    const countries = [...new Set(places.map(c => c.country))];
+    // pays découverts cette année : aucun lieu daté avant
+    const before = new Set();
+    for (const c of cities.filter(isBeen)) {
+      const ds = [...c.photos.map(p => (p.takenAt || '').slice(0, 10)), c.date || ''].filter(d => /^\d{4}/.test(d));
+      if (ds.some(d => d.slice(0, 4) < y)) before.add(c.country);
+    }
+    const newCountries = countries.filter(cc => !before.has(cc));
+    // distance à vol d'oiseau : départ de la maison, lieux dans l'ordre, retour
+    const h = homePlace();
+    let km = 0, prev = h;
+    for (const c of places) { km += distanceKm(prev, c); prev = c; }
+    if (places.length) km += distanceKm(prev, h);
+    const photos = places.reduce((s, c) => s + c.photos.filter(p => (p.takenAt || '').startsWith(y)).length, 0);
+    const far = places.reduce((b, c) => (!b || distanceKm(h, c) > distanceKm(h, b)) ? c : b, null);
+    const byMonth = new Map();
+    list.forEach(x => { const m = +x.ds[0].slice(5, 7); if (!byMonth.has(m)) byMonth.set(m, []); byMonth.get(m).push(x.c); });
+    const topMonth = [...byMonth.entries()].sort((a, b) => b[1].length - a[1].length)[0];
+    return { y, list, places, countries, newCountries, km: Math.round(km), photos, far, byMonth, topMonth };
+  }
+  const capFirst = s => s ? s.charAt(0).toUpperCase() + s.slice(1) : s;
+  function openRecap() {
+    closeMenu();
+    const ys = recapYears();
+    if (!ys.length) { toast(T6('Ajoute des lieux visités avec des dates (ou des photos) pour faire ta rétrospective.', 'Add visited places with dates (or photos) to make your year in review.', 'Adicione lugares visitados com datas (ou fotos) para fazer sua retrospectiva.', 'Añade lugares visitados con fechas (o fotos) para hacer tu resumen del año.', 'Aggiungi luoghi visitati con date (o foto) per fare la tua retrospettiva.', 'Füge besuchte Orte mit Datum (oder Fotos) hinzu, um deinen Jahresrückblick zu sehen.'), 5000); return; }
+    openDialog(`
+      <h2>📅 ${T6("Rétrospective de l'année", 'Year in review', 'Retrospectiva do ano', 'Resumen del año', "Retrospettiva dell'anno", 'Jahresrückblick')}</h2>
+      <p class="hint">${T6('Choisis une année : un petit film de tes voyages, mois par mois, puis une image à partager.', 'Pick a year: a short film of your travels, month by month, then an image to share.', 'Escolha um ano: um pequeno filme das suas viagens, mês a mês, e depois uma imagem para compartilhar.', 'Elige un año: una pequeña película de tus viajes, mes a mes, y luego una imagen para compartir.', 'Scegli un anno: un piccolo film dei tuoi viaggi, mese per mese, poi un’immagine da condividere.', 'Wähle ein Jahr: ein kleiner Film deiner Reisen, Monat für Monat, dann ein Bild zum Teilen.')}</p>
+      <div class="recap-years">${ys.map(([y, n]) => `<button class="recap-year" onclick="startRecap('${y}')"><b>${y}</b><small>${plural(n, 'lieu', 'lieux', 'place', 'places', { pt: ['lugar', 'lugares'], es: ['lugar', 'lugares'], it: ['luogo', 'luoghi'], de: ['Ort', 'Orte'] })}</small></button>`).join('')}</div>
+      <div class="dialog-actions"><button class="btn btn-ghost" onclick="closeDialog()">${L('Fermer', 'Close', { pt: 'Fechar', es: 'Cerrar', it: 'Chiudi', de: 'Schließen' })}</button></div>`);
+  }
+  function startRecap(y) {
+    const d = recapData(y);
+    if (!d.places.length) return;
+    const steps = [{ k: 'recap-intro', y }, { k: 'recap-stats', y }];
+    const months = [...d.byMonth.keys()].sort((a, b) => a - b);
+    for (const m of months) {
+      const ps = d.byMonth.get(m);
+      if (months.length > 1) steps.push({ k: 'title', kicker: '🗓️', title: capFirst(MONTHS[m - 1]) + ' ' + y, sub: ps.map(c => c.name).join(' · ') });
+      ps.forEach(c => steps.push({ k: 'place', id: c.id }));
+    }
+    steps.push({ k: 'recap-end', y });
+    startPlayer(steps, null);
+    if (play) { play.year = y; $('player-title').textContent = '📅 ' + y; }
+  }
+  // étapes propres à la rétrospective (appelé par playStep)
+  function playRecapStep(step) {
+    const d = recapData(step.y);
+    const tile = (n, l) => `<div><b data-count="${n}">0</b><span>${l}</span></div>`;
+    if (step.k === 'recap-intro') {
+      showScene('📅 ' + T6('Rétrospective', 'Year in review', 'Retrospectiva', 'Resumen del año', 'Retrospettiva', 'Jahresrückblick'), step.y, T6('Mon année en voyages', 'My year of travel', 'Meu ano em viagens', 'Mi año de viajes', 'Il mio anno in viaggio', 'Mein Reisejahr'));
+      flyToFit(d.places, 2400);
+      return 4200;
+    }
+    if (step.k === 'recap-stats') {
+      showScene(step.y, T6('En chiffres', 'In numbers', 'Em números', 'En cifras', 'In cifre', 'In Zahlen'), '',
+        tile(d.places.length, L('lieux', 'places', { pt: 'lugares', es: 'lugares', it: 'luoghi', de: 'Orte' })) +
+        tile(d.countries.length, L('pays', 'countries', { pt: 'países', es: 'países', it: 'paesi', de: 'Länder' })) +
+        (d.newCountries.length ? tile(d.newCountries.length, T6('nouveaux pays', 'new countries', 'países novos', 'países nuevos', 'paesi nuovi', 'neue Länder')) : '') +
+        tile(d.km, T6('km parcourus', 'km travelled', 'km percorridos', 'km recorridos', 'km percorsi', 'km gereist')) +
+        (d.photos ? tile(d.photos, L('photos', 'photos', { pt: 'fotos', es: 'fotos', it: 'foto', de: 'Fotos' })) : ''));
+      return 7000;
+    }
+    // fin : les moments forts
+    const lines = [];
+    if (d.far) lines.push('🧭 ' + T6('Le plus loin', 'Furthest', 'O mais longe', 'El más lejano', 'Il più lontano', 'Am weitesten') + ' : ' + d.far.name);
+    if (d.topMonth && d.byMonth.size > 1) lines.push('🗓️ ' + T6('Mois le plus voyageur', 'Busiest month', 'Mês com mais viagens', 'Mes más viajero', 'Mese più in viaggio', 'Reisereichster Monat') + ' : ' + MONTHS[d.topMonth[0] - 1]);
+    if (d.newCountries.length) lines.push('✨ ' + T6('Découverts', 'Discovered', 'Descobertos', 'Descubiertos', 'Scoperti', 'Entdeckt') + ' : ' + d.newCountries.map(countryName).join(', '));
+    showScene('✈️ ' + step.y, T6('Quelle année !', 'What a year!', 'Que ano!', '¡Qué año!', 'Che anno!', 'Was für ein Jahr!'), lines.join('   ·   '));
+    flyToFit(d.places, 2200);
+    if (d.places.length > 1) d.places.slice(1).forEach((c, i) => setTimeout(() => { if (play && play.year === step.y) drawArc(d.places[i], c, routeMat, 700, 0.008); }, i * 120));
+    return 7500;
+  }
+  function recapPhotos(c, y) { const ph = c.photos.filter(p => !isVideo(p) && (p.takenAt || '').startsWith(y)); return ph.length ? ph : c.photos.filter(p => !isVideo(p)); }
+  function openRecapShare(y) {
+    openDialog(`
+      <h2>📅 ${y}</h2>
+      <p class="hint">${T6('Ta rétrospective est terminée ! Tu veux en faire une image à partager (format story pour WhatsApp ou Instagram) ?', 'Your year in review is over! Want to turn it into an image to share (story format for WhatsApp or Instagram)?', 'Sua retrospectiva terminou! Quer transformá-la numa imagem para compartilhar (formato story para WhatsApp ou Instagram)?', '¡Tu resumen del año ha terminado! ¿Quieres convertirlo en una imagen para compartir (formato historia para WhatsApp o Instagram)?', 'La tua retrospettiva è finita! Vuoi trasformarla in un’immagine da condividere (formato storia per WhatsApp o Instagram)?', 'Dein Jahresrückblick ist zu Ende! Möchtest du daraus ein Bild zum Teilen machen (Story-Format für WhatsApp oder Instagram)?')}</p>
+      <div class="dialog-actions" style="flex-wrap:wrap">
+        <button class="btn btn-ghost" onclick="closeDialog()">${L('Fermer', 'Close', { pt: 'Fechar', es: 'Cerrar', it: 'Chiudi', de: 'Schließen' })}</button>
+        <button class="btn btn-ghost" onclick="startRecap('${y}')">🔁 ${T6('Revoir', 'Watch again', 'Ver de novo', 'Volver a ver', 'Rivedi', 'Nochmal ansehen')}</button>
+        <button class="btn btn-primary" onclick="closeDialog(); makeRecapImage('${y}')">📮 ${T6("Créer l'image", 'Create the image', 'Criar a imagem', 'Crear la imagen', "Crea l'immagine", 'Bild erstellen')}</button>
+      </div>`);
+  }
+  async function makeRecapImage(y) {
+    const d = recapData(y);
+    toast(T6("📮 Création de l'image…", '📮 Creating the image…', '📮 Criando a imagem…', '📮 Creando la imagen…', "📮 Creazione dell'immagine…", '📮 Bild wird erstellt …'), 20000);
+    try {
+      try { await Promise.all(['700 80px Fraunces', '400 30px Inter', '600 30px Inter'].map(f => document.fonts.load(f))); } catch (e) {}
+      const W = 1080, H = 1920, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+      const ctx = cv.getContext('2d');
+      const acc = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#52b788';
+      const g = ctx.createLinearGradient(0, 0, W, H); g.addColorStop(0, '#0b1020'); g.addColorStop(0.55, '#1b2440'); g.addColorStop(1, acc);
+      ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+      ctx.fillStyle = 'rgba(255,255,255,.75)'; ctx.font = '600 38px Inter, sans-serif'; ctx.textAlign = 'center';
+      ctx.fillText(T6('MON ANNÉE EN VOYAGES', 'MY YEAR OF TRAVEL', 'MEU ANO EM VIAGENS', 'MI AÑO DE VIAJES', 'IL MIO ANNO IN VIAGGIO', 'MEIN REISEJAHR'), W / 2, 150);
+      ctx.fillStyle = '#fff'; ctx.font = '700 230px Fraunces, Georgia, serif'; ctx.fillText(y, W / 2, 370);
+      // mosaïque de photos (une par lieu)
+      const pics = d.places.map(c => recapPhotos(c, y)[0]).filter(Boolean).slice(0, 6);
+      const cols = 3, gap = 16, pw = (W - 120 - gap * (cols - 1)) / cols, ph = pw * 1.15, top = 440;
+      for (let i = 0; i < pics.length; i++) {
+        const x = 60 + (i % cols) * (pw + gap), yy = top + Math.floor(i / cols) * (ph + gap);
+        try { drawCover(ctx, await loadImg(fullImgId(pics[i])), x, yy, pw, ph, 22); } catch (e) { ctx.fillStyle = 'rgba(255,255,255,.12)'; ctx.fillRect(x, yy, pw, ph); }
+      }
+      let yy = top + Math.ceil(Math.max(1, pics.length) / cols) * (ph + gap) + 40;
+      if (!pics.length) yy = top + 40;
+      // chiffres
+      const stats = [[d.places.length, L('lieux', 'places', { pt: 'lugares', es: 'lugares', it: 'luoghi', de: 'Orte' })], [d.countries.length, L('pays', 'countries', { pt: 'países', es: 'países', it: 'paesi', de: 'Länder' })], [fmtNum(d.km), 'km'], [d.photos, L('photos', 'photos', { pt: 'fotos', es: 'fotos', it: 'foto', de: 'Fotos' })]].filter(s => s[0]);
+      const sw = (W - 120) / stats.length;
+      stats.forEach(([n, l], i) => {
+        const cx = 60 + sw * i + sw / 2;
+        ctx.fillStyle = '#fff'; ctx.font = '700 84px Fraunces, Georgia, serif'; ctx.fillText(String(typeof n === 'number' ? fmtNum(n) : n), cx, yy + 70);
+        ctx.fillStyle = 'rgba(255,255,255,.75)'; ctx.font = '500 32px Inter, sans-serif'; ctx.fillText(l, cx, yy + 118);
+      });
+      yy += 190;
+      // pays + moments forts
+      ctx.fillStyle = '#fff'; ctx.font = '600 40px Inter, sans-serif';
+      wrapLines(ctx, d.countries.map(countryName).join(' · '), W - 160).slice(0, 3).forEach((l, i) => ctx.fillText(l, W / 2, yy + i * 54));
+      yy += Math.min(3, wrapLines(ctx, d.countries.map(countryName).join(' · '), W - 160).length) * 54 + 30;
+      ctx.font = '400 34px Inter, sans-serif'; ctx.fillStyle = 'rgba(255,255,255,.85)';
+      const hl = [];
+      if (d.newCountries.length) hl.push('✨ ' + T6('Découverts', 'Discovered', 'Descobertos', 'Descubiertos', 'Scoperti', 'Entdeckt') + ' : ' + d.newCountries.map(countryName).join(', '));
+      if (d.far) hl.push('🧭 ' + T6('Le plus loin', 'Furthest', 'O mais longe', 'El más lejano', 'Il più lontano', 'Am weitesten') + ' : ' + d.far.name);
+      hl.forEach(t => { wrapLines(ctx, t, W - 160).slice(0, 2).forEach(l => { if (yy < H - 160) { ctx.fillText(l, W / 2, yy); yy += 46; } }); yy += 10; });
+      ctx.fillStyle = 'rgba(255,255,255,.9)'; ctx.font = '600 34px Inter, sans-serif'; ctx.fillText('✈️  ' + appTitle(), W / 2, H - 70);
+      ctx.textAlign = 'left';
+      const blob = await new Promise(r => cv.toBlob(r, 'image/png'));
+      $('toast').classList.remove('show');
+      const ok = await saveFile(`retrospective-${y}.png`, blob);
+      if (ok) toast(T6('📮 Ta rétrospective est prête à partager !', '📮 Your year in review is ready to share!', '📮 Sua retrospectiva está pronta para compartilhar!', '📮 ¡Tu resumen del año está listo para compartir!', '📮 La tua retrospettiva è pronta da condividere!', '📮 Dein Jahresrückblick ist bereit zum Teilen!'), 4500);
+    } catch (e) { console.warn(e); toast(T6("L'image n'a pas pu être créée.", "The image couldn't be created.", 'Não foi possível criar a imagem.', 'No se pudo crear la imagen.', "Impossibile creare l'immagine.", 'Das Bild konnte nicht erstellt werden.')); }
   }
 
   // ═════════════════════════════════════════════════════════════════════
@@ -3148,6 +3310,7 @@ Pantanal|BR|-17.6|-57.0`.split('\n').map(l => { const [names, c, la, ln, rk] = l
       drawTripRoute(t);
       return schedulePlayNext(4200);
     }
+    if (step.k.startsWith('recap-')) return schedulePlayNext(playRecapStep(step));
     if (step.k === 'title') { showScene(step.kicker, step.title, step.sub); return schedulePlayNext(3200); }
     if (step.k === 'end') {
       const v = cities.filter(isBeen), t = step.tripId && tripById(step.tripId);
@@ -3174,11 +3337,12 @@ Pantanal|BR|-17.6|-57.0`.split('\n').map(l => { const [names, c, la, ln, rk] = l
   function showPostcard(c) {
     const box = $('pc-photo');
     const cv = coverPhoto(c);
-    const photos = c.photos.length ? [cv, ...c.photos.filter(p => p !== cv)].slice(0, 6) : [];
+    const yr = play && play.year;
+    const photos = yr ? recapPhotos(c, yr).slice(0, 6) : c.photos.length ? [cv, ...c.photos.filter(p => p !== cv)].slice(0, 6) : [];
     box.innerHTML = photos.length ? photos.map((p, i) => `<img data-pid="${esc(fullImgId(p))}" class="${i === 0 ? 'on' : ''}" alt="">`).join('') : STATUS[c.status].emoji;
     hydrate(box);
     $('pc-title').textContent = c.name;
-    $('pc-sub').textContent = [countryName(c.country), formatDate(c.date), c.companions.length ? L('avec ', 'with ', {pt: `com `, es: `con `, it: `con `, de: `mit `}) + c.companions.join(', ') : ''].filter(Boolean).join(' · ');
+    $('pc-sub').textContent = [countryName(c.country), yr && yearDates(c, yr)[0] ? formatDate(yearDates(c, yr)[0].slice(0, 7)) : formatDate(c.date), c.companions.length ? L('avec ', 'with ', {pt: `com `, es: `con `, it: `con `, de: `mit `}) + c.companions.join(', ') : ''].filter(Boolean).join(' · ');
     $('pc-note').textContent = c.note || '';
     $('postcard').classList.add('show');
     if (photos.length > 1) {
@@ -3205,7 +3369,7 @@ Pantanal|BR|-17.6|-57.0`.split('\n').map(l => { const [names, c, la, ln, rk] = l
   }
   function stopPlay(keepArcs) {
     if (!play) return;
-    const tripId = play.tripId;
+    const tripId = play.tripId, recapYear = play.year;
     clearTimeout(play.timer); clearInterval(play.slide);
     play = null;
     document.body.classList.remove('playing');
@@ -3216,6 +3380,7 @@ Pantanal|BR|-17.6|-57.0`.split('\n').map(l => { const [names, c, la, ln, rk] = l
     currentId = null; highlightCurrent(); updateCaption();
     if (tripId && tripById(tripId)) openTrip(tripId);
     else { flyTo(42, 10, 12, 1500); pauseAutoRotate(); }
+    if (recapYear && keepArcs) setTimeout(() => openRecapShare(recapYear), 700);
   }
 
   // ═════════════════════════════════════════════════════════════════════
