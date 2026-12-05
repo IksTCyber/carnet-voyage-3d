@@ -309,6 +309,7 @@
     .link-btn { background: none; border: none; color: var(--green-dark); font-weight: 700; text-decoration: underline; font-size: inherit; padding: 0; }
     .pick-zone { position: relative; border: 2px dashed #c9bdae; border-radius: 14px; padding: 26px 16px; text-align: center; color: #6b6259; font-weight: 600; cursor: pointer; }
     .pick-zone:hover { background: #f1e9de; }
+    .pick-alt { position: relative; display: block; margin-top: 10px; text-align: center; padding: 10px; border-radius: 12px; background: #f6efe6; color: #6b6259; font-weight: 600; font-size: .88rem; cursor: pointer; }
     .pick-zone span { display: block; font-size: 2rem; margin-bottom: 6px; }
     .progress { height: 8px; border-radius: 4px; background: #e9e1d5; overflow: hidden; margin-top: 8px; }
     .progress i { display: block; height: 100%; width: 0; background: var(--green); border-radius: 4px; transition: width .2s; }
@@ -2643,6 +2644,7 @@ Pantanal|BR|-17.6|-57.0`.split('\n').map(l => { const [names, c, la, ln, rk] = l
       <label class="pick-zone"><span>📸</span>${L('Choisir les photos du voyage', 'Choose the trip photos', {pt: `Escolher as fotos da viagem`, es: `Elegir las fotos del viaje`, it: `Scegli le foto del viaggio`, de: `Fotos der Reise auswählen`})}
         <input class="file-hit" type="file" accept="image/*" multiple onchange="analysePhotos(event)">
       </label>
+      ${/android/i.test(navigator.userAgent) ? `<label class="pick-alt">📁 ${L('Choisir via « Fichiers » (garde souvent la position)', 'Pick via “Files” (often keeps the location)', { pt: 'Escolher pelos “Arquivos” (costuma manter a localização)', es: 'Elegir desde «Archivos» (suele conservar la ubicación)', it: 'Scegli da «File» (spesso mantiene la posizione)', de: 'Über „Dateien“ auswählen (behält oft den Standort)' })}<input class="file-hit" type="file" multiple onchange="analysePhotos(event)"></label>` : ''}
       <p class="hint" style="margin-top:12px">💡 ${L('Sur Android, certaines galeries retirent la position des photos partagées. Si elle manque, tu pourras indiquer le lieu toi-même. Depuis un PC, avec les fichiers originaux, ça fonctionne le mieux.', "On Android, some galleries strip the location from shared photos. If it's missing, you can set the place yourself. It works best from a PC, with the original files.", {pt: `No Android, algumas galerias removem a localização das fotos compartilhadas. Se faltar, você pode indicar o lugar. Funciona melhor a partir de um PC, com os arquivos originais.`, es: `En Android, algunas galerías quitan la ubicación de las fotos compartidas. Si falta, puedes indicar tú el lugar. Funciona mejor desde un PC, con los archivos originales.`, it: `Su Android alcune gallerie tolgono la posizione dalle foto condivise. Se manca, puoi indicare tu il luogo. Funziona meglio da PC, con i file originali.`, de: `Unter Android entfernen manche Galerien den Standort aus geteilten Fotos. Fehlt er, kannst du den Ort selbst angeben. Am besten funktioniert es am PC mit den Originaldateien.`})}</p>
       <div id="imp-zone"></div>`, true);
   }
@@ -2682,6 +2684,32 @@ Pantanal|BR|-17.6|-57.0`.split('\n').map(l => { const [names, c, la, ln, rk] = l
       g.items.push(it);
       groups.set(key, g);
     }
+    // Photos sans position (souvent sur téléphone) : rangées d'après leur date,
+    // avec les photos localisées du même jour, ou avec un lieu du globe qui a des photos de ce jour-là
+    const day = d => (d || '').slice(0, 10);
+    const shift = (d, k) => { const x = new Date(d + 'T12:00:00Z'); x.setUTCDate(x.getUTCDate() + k); return x.toISOString().slice(0, 10); };
+    const stillNoGps = [];
+    for (const it of noGps) {
+      const d = day(it.exif.date);
+      let target = null;
+      for (const k of [0, -1, 1]) {
+        if (!d) break;
+        const dd = shift(d, k);
+        let best = null, bn = 0;
+        for (const g of groups.values()) { const n = g.items.filter(x => !x.byDate && day(x.exif.date) === dd).length; if (n > bn) { bn = n; best = g; } }
+        if (best) { target = best; break; }
+        let bc = null; bn = 0;
+        for (const c of cities) { const n = c.photos.filter(p => day(p.takenAt) === dd).length; if (n > bn) { bn = n; bc = c; } }
+        if (bc) {
+          const key = 'city:' + bc.id;
+          target = groups.get(key) || { key, existing: bc, name: bc.name, country: bc.country, lat: bc.lat, lng: bc.lng, items: [] };
+          groups.set(key, target);
+          break;
+        }
+      }
+      if (target) { it.byDate = true; target.items.push(it); } else stillNoGps.push(it);
+    }
+    noGps.length = 0; noGps.push(...stillNoGps);
     importGroups = { list: [...groups.values()], noGps };
     importGroups.list.forEach(g => {
       const ds = g.items.map(i => i.exif.date).filter(Boolean).sort();
@@ -2711,11 +2739,12 @@ Pantanal|BR|-17.6|-57.0`.split('\n').map(l => { const [names, c, la, ln, rk] = l
             ${g.existing ? `<strong style="flex:1">${esc(g.name)}</strong><span class="badge">${L('déjà sur ton globe', 'already on your globe', {pt: `já está no seu globo`, es: `ya está en tu globo`, it: `già sul tuo globo`, de: `bereits auf deinem Globus`})}</span>`
               : `<input class="field" data-gname="${i}" value="${esc(g.name)}" placeholder="${L('Nom du lieu', 'Place name', {pt: `Nome do lugar`, es: `Nombre del lugar`, it: `Nome del luogo`, de: `Name des Ortes`})}"><span class="badge new">${L('nouveau', 'new', {pt: `novo`, es: `nuevo`, it: `nuovo`, de: `neu`})}</span>`}
           </div>
-          <small>${esc(countryName(g.country))} · ${plural(g.items.length, 'photo', 'photos', 'photo', 'photos', {pt: [`foto`, `fotos`], es: [`foto`, `fotos`], it: [`foto`, `foto`], de: [`Foto`, `Fotos`]})}${g.first ? ' · ' + esc(formatRange(g.first, g.last)) : ''}</small>
+          <small>${esc(countryName(g.country))} · ${plural(g.items.length, 'photo', 'photos', 'photo', 'photos', {pt: [`foto`, `fotos`], es: [`foto`, `fotos`], it: [`foto`, `foto`], de: [`Foto`, `Fotos`]})}${g.items.some(x => x.byDate) ? ' (' + g.items.filter(x => x.byDate).length + ' ' + L('rangée(s) d’après la date', 'filed by date', { pt: 'pela data', es: 'por la fecha', it: 'in base alla data', de: 'nach Datum zugeordnet' }) + ')' : ''}${g.first ? ' · ' + esc(formatRange(g.first, g.last)) : ''}</small>
           <div class="thumbs" data-thumbs="${i}"></div>
         </div>`).join('')}
       ${noGps.length ? `<div class="group">
           <strong>📍 ${L(`${noGps.length} photo${noGps.length > 1 ? 's' : ''} sans position`, `${plural(noGps.length, '', '', 'photo', 'photos', {pt: [`foto`, `fotos`], es: [`foto`, `fotos`], it: [`foto`, `foto`], de: [`Foto`, `Fotos`]})} without location`, {pt: `${plural(noGps.length, '', '', 'photo', 'photos', {pt: [`foto`, `fotos`], es: [`foto`, `fotos`], it: [`foto`, `foto`], de: [`Foto`, `Fotos`]})} sem localização`, es: `${plural(noGps.length, '', '', 'photo', 'photos', {pt: [`foto`, `fotos`], es: [`foto`, `fotos`], it: [`foto`, `foto`], de: [`Foto`, `Fotos`]})} sin ubicación`, it: `${plural(noGps.length, '', '', 'photo', 'photos', {pt: [`foto`, `fotos`], es: [`foto`, `fotos`], it: [`foto`, `foto`], de: [`Foto`, `Fotos`]})} senza posizione`, de: `${plural(noGps.length, '', '', 'photo', 'photos', {pt: [`foto`, `fotos`], es: [`foto`, `fotos`], it: [`foto`, `foto`], de: [`Foto`, `Fotos`]})} ohne Standort`})}</strong>
+          ${isPhone && !list.some(g => g.items.some(x => !x.byDate)) ? `<p class="hint" style="margin:4px 0 8px;color:#9a5b00">📱 ${/iphone|ipad|ipod/i.test(navigator.userAgent) ? L('Ton iPhone a retiré la position des photos. Recommence et, dans le choix des photos, touche « Options » en haut puis active « Lieu ». Ou importe-les depuis un ordinateur.', 'Your iPhone removed the location from the photos. Try again and, in the photo picker, tap “Options” at the top and turn on “Location”. Or import them from a computer.', { pt: 'Seu iPhone removeu a localização das fotos. Tente de novo e, na escolha das fotos, toque em “Opções” no alto e ative “Localização”. Ou importe pelo computador.', es: 'Tu iPhone ha quitado la ubicación de las fotos. Vuelve a intentarlo y, al elegir las fotos, toca «Opciones» arriba y activa «Ubicación». O impórtalas desde un ordenador.', it: 'Il tuo iPhone ha tolto la posizione dalle foto. Riprova e, nella scelta delle foto, tocca «Opzioni» in alto e attiva «Posizione». Oppure importale da un computer.', de: 'Dein iPhone hat den Standort aus den Fotos entfernt. Versuche es erneut und tippe bei der Fotoauswahl oben auf „Optionen“ und aktiviere „Ort“. Oder importiere sie vom Computer.' }) : L('Android retire la position des photos choisies dans la galerie. Recommence avec « 📁 Choisir via Fichiers », ou, si l’icône apparaît, touche le bouton de localisation en bas à droite du choix des photos. Le plus sûr : importer depuis un ordinateur.', 'Android removes the location from photos picked in the gallery. Try again with “📁 Pick via Files”, or, if the icon shows, tap the location button at the bottom right of the photo picker. Safest: import from a computer.', { pt: 'O Android remove a localização das fotos escolhidas na galeria. Tente de novo com “📁 Escolher pelos Arquivos” ou, se o ícone aparecer, toque no botão de localização no canto inferior direito da escolha de fotos. O mais seguro: importar pelo computador.', es: 'Android quita la ubicación de las fotos elegidas en la galería. Vuelve a intentarlo con «📁 Elegir desde Archivos» o, si aparece el icono, toca el botón de ubicación abajo a la derecha del selector de fotos. Lo más seguro: importar desde un ordenador.', it: 'Android toglie la posizione dalle foto scelte nella galleria. Riprova con «📁 Scegli da File» oppure, se compare l’icona, tocca il pulsante di posizione in basso a destra nella scelta delle foto. Il modo più sicuro: importare da un computer.', de: 'Android entfernt den Standort aus Fotos, die in der Galerie ausgewählt werden. Versuche es mit „📁 Über Dateien auswählen“ oder tippe, falls das Symbol erscheint, unten rechts in der Fotoauswahl auf die Standort-Schaltfläche. Am sichersten: vom Computer importieren.' })}</p>` : ''}
           <p class="hint" style="margin:4px 0 8px">${L('Choisis où les ranger :', 'Choose where to file them:', {pt: `Escolha onde guardá-las:`, es: `Elige dónde guardarlas:`, it: `Scegli dove metterle:`, de: `Wähle, wo sie abgelegt werden:`})}</p>
           <select class="field" id="imp-nogps">${destOptions(list.length ? 'g0' : '')}</select>
           <div class="thumbs" data-thumbs="nogps"></div>
