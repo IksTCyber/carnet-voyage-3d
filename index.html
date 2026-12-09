@@ -1791,7 +1791,7 @@
     if (!c) { closeCard(); return; }
     const cover = coverPhoto(c);
     const editable = canWrite, upl = editable && canUpload;
-    const fileInput = `<input class="file-hit" type="file" accept="image/*,video/*" multiple onchange="onMediaPicked(event)" aria-label="${L('Ajouter des photos ou vidéos', 'Add photos or videos', {pt: `Adicionar fotos ou vídeos`, es: `Añadir fotos o vídeos`, it: `Aggiungi foto o video`, de: `Fotos oder Videos hinzufügen`})}">`;
+    const fileInput = `<input class="file-hit" type="file" accept="image/*,video/*,.heic,.heif" multiple onchange="onMediaPicked(event)" aria-label="${L('Ajouter des photos ou vidéos', 'Add photos or videos', {pt: `Adicionar fotos ou vídeos`, es: `Añadir fotos o vídeos`, it: `Aggiungi foto o video`, de: `Fotos oder Videos hinzufügen`})}">`;
     const tile = (p, i) => `
       <div class="ph" role="button" tabindex="0" onclick="openLightbox('${c.id}', ${i})" title="${esc(p.caption || (isVideo(p) ? L('Voir la vidéo', 'Watch the video', {pt: `Ver o vídeo`, es: `Ver el vídeo`, it: `Guarda il video`, de: `Video ansehen`}) : L('Voir la photo', 'View the photo', {pt: `Ver a foto`, es: `Ver la foto`, it: `Vedi la foto`, de: `Foto ansehen`})))}">
         <img data-pid="${esc(thumbId(p))}" alt="" loading="lazy">
@@ -2069,6 +2069,13 @@
     return L('fichier illisible par ce navigateur (', "file can't be read by this browser (", {pt: `arquivo ilegível neste navegador (`, es: `archivo no legible en este navegador (`, it: `file non leggibile da questo browser (`, de: `Datei in diesem Browser nicht lesbar (`}) + (file.type || L('type inconnu', 'unknown type', {pt: `tipo desconhecido`, es: `tipo desconocido`, it: `tipo sconosciuto`, de: `unbekannter Typ`})) + ')';
   }
   async function loadImage(file) {
+    try { return await loadImageNative(file); }
+    catch (e) {
+      if (!isHeic(file)) throw e;
+      return loadImageNative(await heicToJpeg(file));
+    }
+  }
+  async function loadImageNative(file) {
     if (window.createImageBitmap) {
       if (file.size > 1.5e6) { try { return await createImageBitmap(file, { imageOrientation: 'from-image', resizeWidth: 2048, resizeQuality: 'high' }); } catch (e) {} }
       try { return await createImageBitmap(file, { imageOrientation: 'from-image' }); } catch (e) {}
@@ -2120,44 +2127,124 @@
     return c;
   }
   // EXIF : date de prise de vue + position GPS
+  // Lecture du bloc EXIF (format TIFF) : date de prise de vue et position GPS
+  function parseTiffExif(v, t, res) {
+    const le = v.getUint16(t) === 0x4949;
+    const g16 = o => v.getUint16(t + o, le), g32 = o => v.getUint32(t + o, le);
+    const ifd = o => { const n = g16(o), e = {}; for (let i = 0; i < n; i++) { const p = o + 2 + i * 12; e[g16(p)] = { count: g32(p + 4), at: p + 8 }; } return e; };
+    const ascii = en => { const o = en.count > 4 ? g32(en.at) : en.at; let s = ''; for (let i = 0; i < en.count - 1; i++) s += String.fromCharCode(v.getUint8(t + o + i)); return s; };
+    const rat = o => { const n = g32(o), d = g32(o + 4); return d ? n / d : 0; };
+    const i0 = ifd(g32(4));
+    let dt = null;
+    if (i0[0x8769]) { const ex = ifd(g32(i0[0x8769].at)); if (ex[0x9003]) dt = ascii(ex[0x9003]); }
+    if (!dt && i0[0x0132]) dt = ascii(i0[0x0132]);
+    const m = dt && dt.match(/^(\d{4}):(\d{2}):(\d{2})/);
+    if (m && m[1] !== '0000') res.date = `${m[1]}-${m[2]}-${m[3]}`;
+    if (i0[0x8825]) {
+      const g = ifd(g32(i0[0x8825].at));
+      const coord = en => { const o = g32(en.at); return rat(o) + rat(o + 8) / 60 + rat(o + 16) / 3600; };
+      const ref = en => String.fromCharCode(v.getUint8(t + en.at));
+      if (g[2] && g[4]) {
+        let lat = coord(g[2]), lng = coord(g[4]);
+        if (g[1] && ref(g[1]) === 'S') lat = -lat;
+        if (g[3] && ref(g[3]) === 'W') lng = -lng;
+        if (isFinite(lat) && isFinite(lng) && !(lat === 0 && lng === 0) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180) { res.lat = lat; res.lng = lng; }
+      }
+    }
+    return res;
+  }
+  // HEIC / HEIF (photos d'iPhone) : l'EXIF est un « élément » du conteneur ISOBMFF
+  async function readHeicExif(file, res) {
+    const v = new DataView(await file.slice(0, 1024 * 1024).arrayBuffer());
+    const str = (o, n) => { let s = ''; for (let i = 0; i < n; i++) s += String.fromCharCode(v.getUint8(o + i)); return s; };
+    const boxes = (start, end) => { const out = []; let o = start; while (o + 8 <= end) { let size = v.getUint32(o); const type = str(o + 4, 4); let hdr = 8; if (size === 1) { size = Number(v.getBigUint64(o + 8)); hdr = 16; } else if (size === 0) size = end - o; if (size < hdr) break; out.push({ type, start: o, body: o + hdr, end: Math.min(o + size, end) }); o += size; } return out; };
+    const meta = boxes(0, v.byteLength).find(b => b.type === 'meta');
+    if (!meta) return res;
+    const inner = boxes(meta.body + 4, meta.end);
+    const iinf = inner.find(b => b.type === 'iinf'), iloc = inner.find(b => b.type === 'iloc');
+    if (!iinf || !iloc) return res;
+    // élément de type « Exif »
+    const iv = v.getUint8(iinf.body);
+    let exifId = null;
+    for (const e of boxes(iinf.body + 4 + (iv === 0 ? 2 : 4), iinf.end)) {
+      if (e.type !== 'infe') continue;
+      const ev = v.getUint8(e.body);
+      if (ev < 2) continue;
+      const id = ev === 2 ? v.getUint16(e.body + 4) : v.getUint32(e.body + 4);
+      const typ = str(e.body + 4 + (ev === 2 ? 2 : 4) + 2, 4);
+      if (typ === 'Exif') { exifId = id; break; }
+    }
+    if (exifId === null) return res;
+    // position de l'élément dans le fichier
+    let o = iloc.body;
+    const lv = v.getUint8(o); o += 4;
+    const s1 = v.getUint8(o), s2 = v.getUint8(o + 1); o += 2;
+    const offSize = s1 >> 4, lenSize = s1 & 15, baseSize = s2 >> 4, idxSize = lv >= 1 ? s2 & 15 : 0;
+    const rd = n => { let x = 0; for (let i = 0; i < n; i++) x = x * 256 + v.getUint8(o + i); o += n; return x; };
+    const count = lv < 2 ? rd(2) : rd(4);
+    for (let i = 0; i < count; i++) {
+      const id = lv < 2 ? rd(2) : rd(4);
+      if (lv >= 1) rd(2);
+      rd(2);
+      const base = rd(baseSize);
+      const ext = rd(2);
+      let first = null;
+      for (let k = 0; k < ext; k++) { if (idxSize) rd(idxSize); const eo = rd(offSize), el = rd(lenSize); if (!first) first = [eo, el]; }
+      if (id === exifId && first) {
+        const buf = new DataView(await file.slice(base + first[0], base + first[0] + first[1]).arrayBuffer());
+        const t = 4 + buf.getUint32(0);
+        if (t + 8 <= buf.byteLength) parseTiffExif(buf, t, res);
+        return res;
+      }
+    }
+    return res;
+  }
   async function readExif(file) {
     const res = { date: null, lat: null, lng: null };
     try {
       const v = new DataView(await file.slice(0, 512 * 1024).arrayBuffer());
+      if (v.byteLength > 12 && v.getUint32(4) === 0x66747970) return await readHeicExif(file, res);   // « ftyp »
       if (v.getUint16(0) !== 0xFFD8) return res;
       let off = 2;
       while (off < v.byteLength - 10) {
         const marker = v.getUint16(off), size = v.getUint16(off + 2);
-        if (marker === 0xFFE1 && v.getUint32(off + 4) === 0x45786966) {
-          const t = off + 10, le = v.getUint16(t) === 0x4949;
-          const g16 = o => v.getUint16(t + o, le), g32 = o => v.getUint32(t + o, le);
-          const ifd = o => { const n = g16(o), e = {}; for (let i = 0; i < n; i++) { const p = o + 2 + i * 12; e[g16(p)] = { count: g32(p + 4), at: p + 8 }; } return e; };
-          const ascii = en => { const o = en.count > 4 ? g32(en.at) : en.at; let s = ''; for (let i = 0; i < en.count - 1; i++) s += String.fromCharCode(v.getUint8(t + o + i)); return s; };
-          const rat = o => { const n = g32(o), d = g32(o + 4); return d ? n / d : 0; };
-          const i0 = ifd(g32(4));
-          let dt = null;
-          if (i0[0x8769]) { const ex = ifd(g32(i0[0x8769].at)); if (ex[0x9003]) dt = ascii(ex[0x9003]); }
-          if (!dt && i0[0x0132]) dt = ascii(i0[0x0132]);
-          const m = dt && dt.match(/^(\d{4}):(\d{2}):(\d{2})/);
-          if (m && m[1] !== '0000') res.date = `${m[1]}-${m[2]}-${m[3]}`;
-          if (i0[0x8825]) {
-            const g = ifd(g32(i0[0x8825].at));
-            const coord = en => { const o = g32(en.at); return rat(o) + rat(o + 8) / 60 + rat(o + 16) / 3600; };
-            const ref = en => String.fromCharCode(v.getUint8(t + en.at));
-            if (g[2] && g[4]) {
-              let lat = coord(g[2]), lng = coord(g[4]);
-              if (g[1] && ref(g[1]) === 'S') lat = -lat;
-              if (g[3] && ref(g[3]) === 'W') lng = -lng;
-              if (isFinite(lat) && isFinite(lng) && !(lat === 0 && lng === 0) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180) { res.lat = lat; res.lng = lng; }
-            }
-          }
-          return res;
-        }
+        if (marker === 0xFFE1 && v.getUint32(off + 4) === 0x45786966) return parseTiffExif(v, off + 10, res);
         if ((marker & 0xFF00) !== 0xFF00) break;
         off += 2 + size;
       }
     } catch (e) {}
     return res;
+  }
+
+  // Conversion des photos HEIC (iPhone) pour les navigateurs qui ne savent pas les afficher
+  const isHeic = f => /\.(heic|heif)$/i.test((f && f.name) || '') || /image\/hei[cf]/i.test((f && f.type) || '');
+  let heicLibP = null;
+  function loadHeicLib() {
+    if (window.heic2any) return Promise.resolve();
+    const srcs = ['heic2any.min.js', 'https://cdn.jsdelivr.net/npm/heic2any@0.0.4/dist/heic2any.min.js'];
+    const tryLoad = i => new Promise((res, rej) => {
+      if (i >= srcs.length) return rej(new Error('heic'));
+      const s = document.createElement('script');
+      s.src = srcs[i];
+      s.onload = () => window.heic2any ? res() : tryLoad(i + 1).then(res, rej);
+      s.onerror = () => tryLoad(i + 1).then(res, rej);
+      document.head.appendChild(s);
+    });
+    if (!heicLibP) heicLibP = tryLoad(0).catch(e => { heicLibP = null; throw e; });
+    return heicLibP;
+  }
+  const heicCache = new WeakMap();
+  function heicToJpeg(file) {
+    if (heicCache.has(file)) return heicCache.get(file);
+    const p = (async () => {
+      await loadHeicLib();
+      const out = await window.heic2any({ blob: file, toType: 'image/jpeg', quality: 0.92 });
+      const blob = Array.isArray(out) ? out[0] : out;
+      return new File([blob], (file.name || 'photo').replace(/\.hei[cf]$/i, '') + '.jpg', { type: 'image/jpeg', lastModified: file.lastModified });
+    })();
+    heicCache.set(file, p);
+    p.catch(() => heicCache.delete(file));
+    return p;
   }
 
   // Suppression avec annulation (8 s)
@@ -2642,7 +2729,7 @@ Pantanal|BR|-17.6|-57.0`.split('\n').map(l => { const [names, c, la, ln, rk] = l
       <h2>${L('Créer des lieux depuis mes photos', 'Create places from my photos', {pt: `Criar lugares a partir das minhas fotos`, es: `Crear lugares a partir de mis fotos`, it: `Crea luoghi dalle mie foto`, de: `Orte aus meinen Fotos erstellen`})}</h2>
       <p class="hint">${L("Choisis toutes les photos d'un voyage. Le carnet lit l'endroit et la date de chaque photo, crée les lieux qui manquent et range chaque photo au bon endroit. Tu valides avant que quoi que ce soit soit ajouté.", 'Pick all the photos from a trip. The journal reads where and when each photo was taken, creates the missing places and files each photo in the right spot. You confirm before anything is added.', {pt: `Escolha todas as fotos de uma viagem. O diário lê onde e quando cada foto foi tirada, cria os lugares que faltam e coloca cada foto no lugar certo. Você confirma antes de qualquer coisa ser adicionada.`, es: `Elige todas las fotos de un viaje. El diario lee dónde y cuándo se tomó cada foto, crea los lugares que faltan y coloca cada foto en su sitio. Tú confirmas antes de que se añada nada.`, it: `Scegli tutte le foto di un viaggio. Il diario legge dove e quando è stata scattata ogni foto, crea i luoghi mancanti e mette ogni foto al posto giusto. Confermi tu prima che venga aggiunto qualcosa.`, de: `Wähle alle Fotos einer Reise. Das Tagebuch liest, wo und wann jedes Foto aufgenommen wurde, erstellt fehlende Orte und ordnet jedes Foto richtig zu. Du bestätigst, bevor etwas hinzugefügt wird.`})}</p>
       <label class="pick-zone"><span>📸</span>${L('Choisir les photos du voyage', 'Choose the trip photos', {pt: `Escolher as fotos da viagem`, es: `Elegir las fotos del viaje`, it: `Scegli le foto del viaggio`, de: `Fotos der Reise auswählen`})}
-        <input class="file-hit" type="file" accept="image/*" multiple onchange="analysePhotos(event)">
+        <input class="file-hit" type="file" accept="image/*,.heic,.heif" multiple onchange="analysePhotos(event)">
       </label>
       ${/android/i.test(navigator.userAgent) ? `<label class="pick-alt">📁 ${L('Choisir via « Fichiers » (garde souvent la position)', 'Pick via “Files” (often keeps the location)', { pt: 'Escolher pelos “Arquivos” (costuma manter a localização)', es: 'Elegir desde «Archivos» (suele conservar la ubicación)', it: 'Scegli da «File» (spesso mantiene la posizione)', de: 'Über „Dateien“ auswählen (behält oft den Standort)' })}<input class="file-hit" type="file" multiple onchange="analysePhotos(event)"></label>` : ''}
       <p class="hint" style="margin-top:12px">💡 ${L('Sur Android, certaines galeries retirent la position des photos partagées. Si elle manque, tu pourras indiquer le lieu toi-même. Depuis un PC, avec les fichiers originaux, ça fonctionne le mieux.', "On Android, some galleries strip the location from shared photos. If it's missing, you can set the place yourself. It works best from a PC, with the original files.", {pt: `No Android, algumas galerias removem a localização das fotos compartilhadas. Se faltar, você pode indicar o lugar. Funciona melhor a partir de um PC, com os arquivos originais.`, es: `En Android, algunas galerías quitan la ubicación de las fotos compartidas. Si falta, puedes indicar tú el lugar. Funciona mejor desde un PC, con los archivos originales.`, it: `Su Android alcune gallerie tolgono la posizione dalle foto condivise. Se manca, puoi indicare tu il luogo. Funziona meglio da PC, con i file originali.`, de: `Unter Android entfernen manche Galerien den Standort aus geteilten Fotos. Fehlt er, kannst du den Ort selbst angeben. Am besten funktioniert es am PC mit den Originaldateien.`})}</p>
@@ -2763,7 +2850,7 @@ Pantanal|BR|-17.6|-57.0`.split('\n').map(l => { const [names, c, la, ln, rk] = l
         <button class="btn btn-ghost" onclick="closeDialog()">${L('Annuler', 'Cancel', {pt: `Cancelar`, es: `Cancelar`, it: `Annulla`, de: `Abbrechen`})}</button>
         <button class="btn btn-primary" id="imp-go">${L('Ajouter à mon globe', 'Add to my globe', {pt: `Adicionar ao meu globo`, es: `Añadir a mi globo`, it: `Aggiungi al mio globo`, de: `Zu meinem Globus hinzufügen`})}</button>
       </div>`;
-    const thumbs = (el, its) => its.slice(0, 8).forEach(it => { const img = document.createElement('img'); img.src = URL.createObjectURL(it.file); img.onload = () => URL.revokeObjectURL(img.src); el.appendChild(img); });
+    const thumbs = (el, its) => its.slice(0, 8).forEach(it => { const img = document.createElement('img'); img.src = URL.createObjectURL(it.file); img.onload = () => URL.revokeObjectURL(img.src); if (isHeic(it.file)) img.onerror = () => { img.onerror = null; heicToJpeg(it.file).then(f => { img.src = URL.createObjectURL(f); }).catch(() => {}); }; el.appendChild(img); });
     list.forEach((g, i) => thumbs(zone.querySelector(`[data-thumbs="${i}"]`), g.items));
     if (noGps.length) thumbs(zone.querySelector('[data-thumbs="nogps"]'), noGps);
     zone.querySelectorAll('[data-g]').forEach(cb => cb.onchange = () => { list[+cb.dataset.g].include = cb.checked; });
@@ -3845,7 +3932,7 @@ Pantanal|BR|-17.6|-57.0`.split('\n').map(l => { const [names, c, la, ln, rk] = l
       <label>${L('Photo de profil', 'Profile photo', {pt: `Foto de perfil`, es: `Foto de perfil`, it: `Foto profilo`, de: `Profilfoto`})}</label>
       <div class="avatar-row">
         ${s.avatar ? `<img id="p-av" data-pid="${esc(s.avatar)}" alt="">` : '<span class="ph0" id="p-av">🌍</span>'}
-        <label class="btn btn-ghost" style="position:relative;overflow:hidden">📷 ${L('Choisir', 'Choose', {pt: `Escolher`, es: `Elegir`, it: `Scegli`, de: `Auswählen`})}<input class="file-hit" type="file" accept="image/*" onchange="onAvatarPicked(event)"></label>
+        <label class="btn btn-ghost" style="position:relative;overflow:hidden">📷 ${L('Choisir', 'Choose', {pt: `Escolher`, es: `Elegir`, it: `Scegli`, de: `Auswählen`})}<input class="file-hit" type="file" accept="image/*,.heic,.heif" onchange="onAvatarPicked(event)"></label>
         ${s.avatar ? `<button class="btn btn-ghost" onclick="removeAvatar()">${L('Retirer', 'Remove', {pt: `Remover`, es: `Quitar`, it: `Rimuovi`, de: `Entfernen`})}</button>` : ''}
       </div>
       <label>${L('Couleur', 'Colour', {pt: `Cor`, es: `Color`, it: `Colore`, de: `Farbe`})}</label>
