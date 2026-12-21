@@ -418,6 +418,11 @@
     body.readonly .edit-only { display: none !important; }
     body:not(.readonly) .readonly-show { display: none !important; }
     .souvenir-badge { display: none; }
+    .share-link { display: flex; gap: 6px; margin: 4px 0 14px; }
+    .share-link input { flex: 1; min-width: 0; font-size: .85rem; }
+    .share-link .btn { flex: 0 0 auto; }
+    .share-trips { max-height: 170px; overflow: auto; padding: 4px 2px; margin-bottom: 6px; }
+    .share-trips label.inline { display: flex; margin: 4px 0; }
     body.embedded .souvenir-badge { display: inline-block; font-size: .7rem; font-weight: 700; background: #fff1db; color: #b85c00; padding: 2px 8px; border-radius: 10px; margin-left: 6px; vertical-align: middle; font-family: "Inter", sans-serif; }
     body.embedded .cloud-only, body:not(.embedded) .embedded-only { display: none !important; }
 
@@ -595,6 +600,8 @@
     <button class="mi edit-only" onclick="menuDo(openMusicDialog)">🎵 <span><span data-en="Slideshow music" data-pt="Música da apresentação" data-es="Música de la presentación" data-it="Musica della presentazione" data-de="Musik der Diashow">Musique du diaporama</span><small id="menu-music"></small></span></button>
     <button class="mi" onclick="menuDo(openBookDialog)">📖 <span data-en="Travel book (PDF)<small>To print or to give</small>" data-pt="Livro de viagem (PDF)&lt;small&gt;Para imprimir ou presentear&lt;/small&gt;" data-es="Libro de viaje (PDF)&lt;small&gt;Para imprimir o regalar&lt;/small&gt;" data-it="Libro di viaggio (PDF)&lt;small&gt;Da stampare o regalare&lt;/small&gt;" data-de="Reisebuch (PDF)&lt;small&gt;Zum Drucken oder Verschenken&lt;/small&gt;">Livre de voyage (PDF)<small>À imprimer ou à offrir</small></span></button>
     <button class="mi cloud-only edit-only" onclick="menuDo(openSouvenirDialog)">🎁 <span data-en="Keepsake version<small>A file to share, no account needed</small>" data-pt="Versão lembrança&lt;small&gt;Um arquivo para compartilhar, sem conta&lt;/small&gt;" data-es="Versión recuerdo&lt;small&gt;Un archivo para compartir, sin cuenta&lt;/small&gt;" data-it="Versione ricordo&lt;small&gt;Un file da condividere, senza account&lt;/small&gt;" data-de="Erinnerungsversion&lt;small&gt;Eine Datei zum Teilen, ohne Konto&lt;/small&gt;">Version souvenir<small>Un fichier à partager, sans compte</small></span></button>
+    <button class="mi local-only edit-only hidden" id="menu-share" onclick="menuDo(openShareDialog)">🔗 <span data-en="Share my globe<small>A link to view it, no account needed</small>" data-pt="Compartilhar meu globo&lt;small&gt;Um link para vê-lo, sem conta&lt;/small&gt;" data-es="Compartir mi globo&lt;small&gt;Un enlace para verlo, sin cuenta&lt;/small&gt;" data-it="Condividi il mio globo&lt;small&gt;Un link per vederlo, senza account&lt;/small&gt;" data-de="Meinen Globus teilen&lt;small&gt;Ein Link zum Ansehen, ohne Konto&lt;/small&gt;">Partager mon globe<small>Un lien pour le regarder, sans compte</small></span></button>
+    <button class="mi embedded-only" onclick="location.href='https://ikstcyber.github.io/carnet-voyage-3d/'">✨ <span data-en="Create my own journal<small>Free, on phone and computer</small>" data-pt="Criar meu próprio diário&lt;small&gt;Grátis, no celular e no computador&lt;/small&gt;" data-es="Crear mi propio diario&lt;small&gt;Gratis, en el móvil y el ordenador&lt;/small&gt;" data-it="Crea il mio diario&lt;small&gt;Gratis, su telefono e computer&lt;/small&gt;" data-de="Mein eigenes Tagebuch erstellen&lt;small&gt;Kostenlos, auf Handy und Computer&lt;/small&gt;">Créer mon propre carnet<small>Gratuit, sur téléphone et ordinateur</small></span></button>
     <button class="mi local-only edit-only" id="menu-export" onclick="menuDo(exportData)">💾 <span data-en="Back up (file)" data-pt="Fazer backup (arquivo)" data-es="Copia de seguridad (archivo)" data-it="Backup (file)" data-de="Sichern (Datei)">Sauvegarder (fichier)</span></button>
     <button class="mi edit-only cloud-only" id="menu-cleanup" onclick="menuDo(openCleanupDialog)">🧹 <span data-en="Free up space<small>Delete unused files</small>" data-pt="Liberar espaço&lt;small&gt;Excluir arquivos não usados&lt;/small&gt;" data-es="Liberar espacio&lt;small&gt;Eliminar archivos sin usar&lt;/small&gt;" data-it="Libera spazio&lt;small&gt;Elimina i file inutilizzati&lt;/small&gt;" data-de="Speicher freigeben&lt;small&gt;Ungenutzte Dateien löschen&lt;/small&gt;">Libérer l'espace<small>Supprimer les fichiers inutilisés</small></span></button>
     <button class="mi edit-only" onclick="menuDo(() => document.getElementById('import-file').click())">📂 <span data-en="Import a backup" data-pt="Importar um backup" data-es="Importar una copia de seguridad" data-it="Importa un backup" data-de="Sicherung importieren">Importer une sauvegarde</span></button>
@@ -770,6 +777,8 @@
 
   const BLANK_EDITION = true;
   const GDRIVE_CLIENT_ID = '40360320059-s1nuvasruoagvh5taie0s02j7785qtn8.apps.googleusercontent.com';
+  // Clé publique (restreinte à ce site) : permet aux visiteurs d'un lien de partage de lire le carnet sans compte Google
+  const GDRIVE_API_KEY = '';
   // ── Langue (6 langues) ──
   const LANGS = { fr: '🇫🇷 Français', en: '🇬🇧 English', pt: '🇧🇷 Português', es: '🇪🇸 Español', it: '🇮🇹 Italiano', de: '🇩🇪 Deutsch' };
   const LOCALES = { fr: 'fr-FR', en: 'en-GB', pt: 'pt-BR', es: 'es-ES', it: 'it-IT', de: 'de-DE' };
@@ -798,6 +807,9 @@
   };
   const TOTAL_COUNTRIES = 195;
   const EMBEDDED = window.EMBEDDED_CARNET || null;
+  // Lien de partage : ?voir=<fichier du Drive>
+  const SHARE_VIEW = EMBEDDED ? '' : (() => { try { return (new URLSearchParams(location.search).get('voir') || '').replace(/[^\w-]/g, ''); } catch (e) { return ''; } })();
+  let SHARED = null;
   // Fichiers lourds (frontières, villes, images de la Terre) : chargés séparément, à la demande
   const ASSET_FILES = { world: 'world.json', cities: 'cities.txt', day: 'tex-day.jpg', night: 'tex-night.jpg', clouds: 'tex-clouds.jpg', water: 'tex-water.jpg', topo: 'tex-topo.jpg', day2k: 'tex-day-2k.jpg', night2k: 'tex-night-2k.jpg' };
   const EMB_ASSETS = (EMBEDDED && EMBEDDED.assets) || window.CARNET_ASSETS || {};
@@ -921,6 +933,23 @@
         cities = (EMBEDDED.cities || []).map(normalizeCity);
         trips = (EMBEDDED.trips || []).map(normalizeTrip);
         settings = EMBEDDED.settings || {};
+        sortAll();
+        return;
+      }
+      if (SHARE_VIEW) {
+        mode = 'embedded'; canWrite = false; canUpload = false;
+        let r = null;
+        try { r = await fetch(sharedFile(SHARE_VIEW)); } catch (e) {}
+        if (!r || !r.ok) {
+          const gone = r && (r.status === 404 || r.status === 403);
+          $('loading-text').innerHTML = (gone ? L("Ce globe n'est plus partagé : le lien a été arrêté par son propriétaire.", 'This globe is no longer shared: its owner stopped the link.', {pt: `Este globo não está mais compartilhado: o dono desativou o link.`, es: `Este globo ya no se comparte: su propietario desactivó el enlace.`, it: `Questo globo non è più condiviso: il proprietario ha disattivato il link.`, de: `Dieser Globus wird nicht mehr geteilt: Der Besitzer hat den Link beendet.`}) : L('Impossible de charger ce globe partagé. Vérifie ta connexion puis recharge la page.', "Couldn't load this shared globe. Check your connection and reload the page.", {pt: `Não foi possível carregar este globo compartilhado. Verifique sua conexão e recarregue a página.`, es: `No se pudo cargar este globo compartido. Comprueba tu conexión y recarga la página.`, it: `Impossibile caricare questo globo condiviso. Controlla la connessione e ricarica la pagina.`, de: `Dieser geteilte Globus konnte nicht geladen werden. Prüfe deine Verbindung und lade die Seite neu.`}))
+            + `<br><br><a href="${location.pathname}" style="color:inherit;font-weight:700">✨ ${L('Créer mon propre carnet', 'Create my own journal', {pt: `Criar meu próprio diário`, es: `Crear mi propio diario`, it: `Crea il mio diario`, de: `Mein eigenes Tagebuch erstellen`})}</a>`;
+          throw new Error('shared');
+        }
+        SHARED = await r.json();
+        cities = (SHARED.cities || []).map(normalizeCity);
+        trips = (SHARED.trips || []).map(normalizeTrip);
+        settings = SHARED.settings || {};
         sortAll();
         return;
       }
@@ -1097,7 +1126,7 @@
       if (!id) throw new Error('no id');
       if (this.urlCache.has(id)) return this.urlCache.get(id);
       let u;
-      if (mode === 'embedded') { u = (EMBEDDED.media || {})[id]; if (!u) throw new Error('missing'); }
+      if (mode === 'embedded') { u = SHARED ? await sharedSrc(id) : (EMBEDDED.media || {})[id]; if (!u) throw new Error('missing'); }
       else if (mode === 'cloud') u = '/_blob/' + id;
       else { let blob = await this.kvGet('photo:' + id); if (!blob) blob = await driveFetchBlob(id); if (!blob) throw new Error('missing'); u = URL.createObjectURL(blob); }
       this.urlCache.set(id, u);
@@ -1748,7 +1777,8 @@
     $('stats-text').textContent = cities.length
       ? `${plural(v.length, 'lieu', 'lieux', 'place', 'places', {pt: [`lugar`, `lugares`], es: [`lugar`, `lugares`], it: [`luogo`, `luoghi`], de: [`Ort`, `Orte`]})} • ${plural(countries, 'pays', 'pays', 'country', 'countries', {pt: [`país`, `países`], es: [`país`, `países`], it: [`paese`, `paesi`], de: [`Land`, `Länder`]})} • ${plural(photos, 'souvenir', 'souvenirs', 'memory', 'memories', {pt: [`lembrança`, `lembranças`], es: [`recuerdo`, `recuerdos`], it: [`ricordo`, `ricordi`], de: [`Erinnerung`, `Erinnerungen`]})}${trips.length ? ' • ' + plural(trips.length, 'voyage', 'voyages', 'trip', 'trips', {pt: [`viagem`, `viagens`], es: [`viaje`, `viajes`], it: [`viaggio`, `viaggi`], de: [`Reise`, `Reisen`]}) : ''}`
       : (canWrite ? L('Ajoute ton premier lieu avec ➕', 'Add your first place with ➕', {pt: `Adicione seu primeiro lugar com ➕`, es: `Añade tu primer lugar con ➕`, it: `Aggiungi il tuo primo luogo con ➕`, de: `Füge deinen ersten Ort mit ➕ hinzu`}) : L('Aucun lieu pour le moment', 'No places yet', {pt: `Nenhum lugar ainda`, es: `Aún no hay lugares`, it: `Ancora nessun luogo`, de: `Noch keine Orte`}));
-    if (mode === 'embedded' && EMBEDDED.createdAt) $('stats-text').textContent += L(` • souvenir du ${formatDate(EMBEDDED.createdAt)}`, ` • keepsake of ${formatDate(EMBEDDED.createdAt)}`, {pt: ` • lembrança de ${formatDate(EMBEDDED.createdAt)}`, es: ` • recuerdo del ${formatDate(EMBEDDED.createdAt)}`, it: ` • ricordo del ${formatDate(EMBEDDED.createdAt)}`, de: ` • Erinnerung vom ${formatDate(EMBEDDED.createdAt)}`});
+    if (SHARED && SHARED.updatedAt) $('stats-text').textContent += L(` • mis à jour le ${formatDate(new Date(SHARED.updatedAt).toISOString().slice(0, 10))}`, ` • updated ${formatDate(new Date(SHARED.updatedAt).toISOString().slice(0, 10))}`, {pt: ` • atualizado em ${formatDate(new Date(SHARED.updatedAt).toISOString().slice(0, 10))}`, es: ` • actualizado el ${formatDate(new Date(SHARED.updatedAt).toISOString().slice(0, 10))}`, it: ` • aggiornato il ${formatDate(new Date(SHARED.updatedAt).toISOString().slice(0, 10))}`, de: ` • aktualisiert am ${formatDate(new Date(SHARED.updatedAt).toISOString().slice(0, 10))}`});
+    else if (mode === 'embedded' && EMBEDDED && EMBEDDED.createdAt) $('stats-text').textContent += L(` • souvenir du ${formatDate(EMBEDDED.createdAt)}`, ` • keepsake of ${formatDate(EMBEDDED.createdAt)}`, {pt: ` • lembrança de ${formatDate(EMBEDDED.createdAt)}`, es: ` • recuerdo del ${formatDate(EMBEDDED.createdAt)}`, it: ` • ricordo del ${formatDate(EMBEDDED.createdAt)}`, de: ` • Erinnerung vom ${formatDate(EMBEDDED.createdAt)}`});
   }
 
   // ═════════════════════════════════════════════════════════════════════
@@ -3089,7 +3119,7 @@ Pantanal|BR|-17.6|-57.0`.split('\n').map(l => { const [names, c, la, ln, rk] = l
     musicLoading = (async () => {
       try {
         let src;
-        if (mode === 'embedded') src = (EMBEDDED.media || {})[m.id];
+        if (mode === 'embedded') src = SHARED ? await sharedSrc(m.id).catch(() => null) : (EMBEDDED.media || {})[m.id];
         else if (mode === 'local') { const b = await Store.kvGet('photo:' + m.id); if (b) src = URL.createObjectURL(b); }
         else { const r = await fetch('/_blob/' + m.id); const j = await r.json(); src = URL.createObjectURL(dataUrlToBlob('data:' + (j.type || 'audio/mpeg') + ';base64,' + j.data)); }
         if (!src) throw new Error('missing');
@@ -4502,9 +4532,11 @@ Pantanal|BR|-17.6|-57.0`.split('\n').map(l => { const [names, c, la, ln, rk] = l
       // ménage : fichiers du Drive qui ne servent plus (après 24 h, pour ne rien effacer pendant qu'un autre appareil envoie)
       const used = new Set(need), limit = Date.now() - 864e5;
       for (const [name, f] of files) {
-        if (name === GD_DATA || used.has(name) || !f.createdTime || Date.parse(f.createdTime) > limit) continue;
+        if (name === GD_DATA || name === GD_SHARE || used.has(name) || !f.createdTime || Date.parse(f.createdTime) > limit) continue;
         try { await gfetch(`${GD_API}/files/${f.id}`, { method: 'DELETE' }); files.delete(name); } catch (e) { if (e.auth) throw e; }
       }
+      // le globe partagé suit automatiquement les changements
+      if (shareOn() && GDRIVE_API_KEY) { try { await publishShare(settings.share, null, true); } catch (e) { if (e.auth) throw e; console.warn(e); } }
       Sync.last = Date.now(); lsSet('gd-last', String(Sync.last));
       setSyncState(failed ? 'error' : 'ok');
       if (opts.verbose) toast(failed ? L(`☁️ Synchronisé, mais ${failed} photo(s) n'ont pas pu être envoyées (réessaie).`, `☁️ Synced, but ${failed} photo(s) couldn't be uploaded (try again).`, {pt: `☁️ Sincronizado, mas ${failed} foto(s) não puderam ser enviadas (tente de novo).`, es: `☁️ Sincronizado, pero ${failed} foto(s) no se pudieron subir (inténtalo de nuevo).`, it: `☁️ Sincronizzato, ma ${failed} foto non sono state caricate (riprova).`, de: `☁️ Synchronisiert, aber ${failed} Foto(s) konnten nicht hochgeladen werden (erneut versuchen).`}) : L('☁️ Carnet synchronisé', '☁️ Journal synced', {pt: `☁️ Diário sincronizado`, es: `☁️ Diario sincronizado`, it: `☁️ Diario sincronizzato`, de: `☁️ Tagebuch synchronisiert`}));
@@ -4604,6 +4636,188 @@ Pantanal|BR|-17.6|-57.0`.split('\n').map(l => { const [names, c, la, ln, rk] = l
       if (tokenOk()) syncNow(); else setSyncState('auth');
     }
     document.addEventListener('visibilitychange', () => { if (!document.hidden && Sync.on && Date.now() - Sync.last > 60000) { if (tokenOk()) syncNow(); else setSyncState('auth'); } });
+  }
+
+  // ═════════════════════════════════════════════════════════════════════
+  //  PARTAGE : un lien pour voir le globe en lecture seule (via le Google Drive du propriétaire)
+  // ═════════════════════════════════════════════════════════════════════
+  const GD_SHARE = 'partage.json';
+  const shareAvailable = () => syncAvailable() && !!GDRIVE_API_KEY;
+  const shareLink = id => location.origin + location.pathname.replace(/index\.html$/, '') + '?voir=' + id;
+  const shareOn = () => !!(settings.share && settings.share.on && settings.share.fileId);
+  let sharePublic = null;   // fichiers du Drive déjà rendus lisibles par lien
+  async function loadSharePublic() { if (!sharePublic) sharePublic = new Set((await Store.kvGet('share-public')) || []); return sharePublic; }
+  async function gdPermit(fileId, on) {
+    if (on) return gfetch(`${GD_API}/files/${fileId}/permissions?fields=id`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ role: 'reader', type: 'anyone' }) });
+    try { await gfetch(`${GD_API}/files/${fileId}/permissions/anyoneWithLink`, { method: 'DELETE' }); } catch (e) { if (e.auth) throw e; }
+  }
+  async function runPool(items, fn, n, onStep) {
+    let i = 0, done = 0;
+    await Promise.all(Array.from({ length: Math.min(n, items.length) }, async () => {
+      while (i < items.length) { const x = items[i++]; await fn(x); done++; if (onStep) onStep(done, items.length); }
+    }));
+  }
+  // Ce que voit la personne qui a le lien
+  function sharePayload(cfg) {
+    const files = Sync.index, media = {};
+    const onDrive = id => !id || files.has(id);
+    const add = id => { const f = id && files.get(id); if (f) media[id] = f.id; return !!f; };
+    let list = cities;
+    if (cfg.scope === 'trips') {
+      const ids = new Set();
+      trips.filter(t => (cfg.tripIds || []).includes(t.id)).forEach(t => t.cityIds.forEach(i => ids.add(i)));
+      list = list.filter(c => ids.has(c.id));
+    }
+    if (cfg.hideLived) list = list.filter(c => c.status !== 'lived');
+    const keep = new Set(list.map(c => c.id));
+    const outC = list.map(c => {
+      const photos = c.photos.filter(p => [p.id, p.thumb, p.mini, p.poster].every(onDrive));
+      photos.forEach(p => [p.id, p.thumb, p.mini, p.poster].forEach(add));
+      return { ...c, note: cfg.hideNotes ? '' : c.note, companions: cfg.hideCompanions ? [] : c.companions, photos, cover: photos.some(p => p.id === c.cover) ? c.cover : '' };
+    });
+    const outT = trips
+      .filter(t => cfg.scope !== 'trips' || (cfg.tripIds || []).includes(t.id))
+      .map(t => ({ ...t, cityIds: t.cityIds.filter(i => keep.has(i)), note: cfg.hideNotes ? '' : t.note, ...(cfg.hideCompanions && Array.isArray(t.companions) ? { companions: [] } : {}) }))
+      .filter(t => t.cityIds.length);
+    const s = { ...settings };
+    delete s.share; delete s.updatedAt;
+    if (s.music && !add(s.music.id)) delete s.music;
+    if (s.avatar && !add(s.avatar)) delete s.avatar;
+    return { v: 1, app: 'carnet-voyage-3d', kind: 'share', cities: outC, trips: outT, settings: s, media };
+  }
+  // Envoie (ou met à jour) partage.json et rend lisibles les photos concernées
+  async function publishShare(cfg, onStep, quiet) {
+    const folder = await gdEnsureFolder();
+    if (!quiet || !Sync.index.size) Sync.index = await gdList(folder);
+    const data = sharePayload(cfg);
+    const ex = Sync.index.get(GD_SHARE);
+    const hash = String(JSON.stringify(data).length) + ':' + hashStr(JSON.stringify(data));
+    if (quiet && ex && lsGet('share-hash', '') === hash) return ex.id;
+    const pub = await loadSharePublic();
+    const want = new Set(Object.values(data.media));
+    const toAdd = [...want].filter(id => !pub.has(id)), toRemove = [...pub].filter(id => !want.has(id));
+    await runPool(toAdd, async id => { try { await gdPermit(id, true); pub.add(id); } catch (e) { if (e.auth) throw e; } }, 4, onStep);
+    await runPool(toRemove, async id => { await gdPermit(id, false); pub.delete(id); }, 4);
+    await Store.kvSet('share-public', [...pub]);
+    for (const k in data.media) if (!pub.has(data.media[k])) delete data.media[k];
+    data.updatedAt = Date.now();
+    const blob = new Blob([JSON.stringify(data)], { type: 'application/json' });
+    const up = await gdUpload(GD_SHARE, blob, folder, ex && ex.id);
+    const fileId = (ex && ex.id) || up.id;
+    if (!ex) Sync.index.set(GD_SHARE, { id: fileId, name: GD_SHARE, createdTime: new Date().toISOString() });
+    if (!ex || !settings.share || settings.share.fileId !== fileId) await gdPermit(fileId, true);
+    lsSet('share-hash', hash);
+    return fileId;
+  }
+  function hashStr(s) { let h = 5381; for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0; return (h >>> 0).toString(36); }
+  async function stopShare() {
+    const folder = await gdEnsureFolder();
+    Sync.index = await gdList(folder);
+    const ex = Sync.index.get(GD_SHARE);
+    if (ex) { try { await gfetch(`${GD_API}/files/${ex.id}`, { method: 'DELETE' }); } catch (e) { if (e.auth) throw e; } Sync.index.delete(GD_SHARE); }
+    const pub = await loadSharePublic();
+    await runPool([...pub], async id => { await gdPermit(id, false); pub.delete(id); }, 4);
+    await Store.kvSet('share-public', []);
+    lsSet('share-hash', '');
+  }
+
+  function openShareDialog() {
+    const T = (fr, en, pt, es, it, de) => L(fr, en, { pt, es, it, de });
+    const title = `<h2>🔗 ${T('Partager mon globe', 'Share my globe', 'Compartilhar meu globo', 'Compartir mi globo', 'Condividi il mio globo', 'Meinen Globus teilen')}</h2>`;
+    if (!shareAvailable()) {
+      openDialog(`${title}<p class="hint">${T("Le partage par lien n'est pas disponible dans cette version.", 'Link sharing is not available in this version.', 'O compartilhamento por link não está disponível nesta versão.', 'Compartir por enlace no está disponible en esta versión.', 'La condivisione tramite link non è disponibile in questa versione.', 'Teilen per Link ist in dieser Version nicht verfügbar.')}</p>
+        <div class="dialog-actions"><button class="btn btn-ghost" onclick="closeDialog()">${T('Fermer', 'Close', 'Fechar', 'Cerrar', 'Chiudi', 'Schließen')}</button><button class="btn btn-primary" onclick="openSouvenirDialog()">🎁 ${T('Créer un fichier souvenir', 'Create a keepsake file', 'Criar um arquivo lembrança', 'Crear un archivo recuerdo', 'Crea un file ricordo', 'Erinnerungsdatei erstellen')}</button></div>`);
+      return;
+    }
+    if (!Sync.on) {
+      openDialog(`${title}
+        <p class="hint">${T("Envoie un lien à tes proches : ils voient ton globe, tes lieux et tes photos, sans compte et sans rien installer, mais ne peuvent rien modifier. Et quand tu ajoutes un voyage, ils le voient aussi.", 'Send a link to your loved ones: they see your globe, places and photos, with no account and nothing to install, but they cannot change anything. And when you add a trip, they see it too.', 'Envie um link para seus próximos: eles veem seu globo, seus lugares e suas fotos, sem conta e sem instalar nada, mas não podem modificar nada. E quando você adiciona uma viagem, eles também a veem.', 'Envía un enlace a tus allegados: ven tu globo, tus lugares y tus fotos, sin cuenta ni instalar nada, pero no pueden modificar nada. Y cuando añades un viaje, ellos también lo ven.', 'Invia un link ai tuoi cari: vedono il tuo globo, i tuoi luoghi e le tue foto, senza account e senza installare nulla, ma non possono modificare niente. E quando aggiungi un viaggio, lo vedono anche loro.', 'Schick deinen Liebsten einen Link: Sie sehen deinen Globus, deine Orte und Fotos, ohne Konto und ohne Installation, können aber nichts ändern. Und wenn du eine Reise hinzufügst, sehen sie sie auch.')}</p>
+        <p class="hint">☁️ ${T("Le lien passe par ton Google Drive : active d'abord la synchronisation.", 'The link goes through your Google Drive: turn on sync first.', 'O link passa pelo seu Google Drive: ative primeiro a sincronização.', 'El enlace pasa por tu Google Drive: activa primero la sincronización.', 'Il link passa dal tuo Google Drive: attiva prima la sincronizzazione.', 'Der Link läuft über dein Google Drive: Aktiviere zuerst die Synchronisierung.')}</p>
+        <div class="dialog-actions"><button class="btn btn-ghost" onclick="openSouvenirDialog()">🎁 ${T('Plutôt un fichier souvenir', 'A keepsake file instead', 'Prefiro um arquivo lembrança', 'Mejor un archivo recuerdo', 'Meglio un file ricordo', 'Lieber eine Erinnerungsdatei')}</button><button class="btn btn-primary" onclick="openSyncDialog()">☁️ ${T('Activer la synchronisation', 'Turn on sync', 'Ativar a sincronização', 'Activar la sincronización', 'Attiva la sincronizzazione', 'Synchronisierung aktivieren')}</button></div>`);
+      return;
+    }
+    const on = shareOn(), cfg = settings.share || { scope: 'all', tripIds: [], hideNotes: true, hideLived: false, hideCompanions: false };
+    const link = on ? shareLink(settings.share.fileId) : '';
+    const chk = (id, v, txt) => `<label class="inline"><input type="checkbox" id="${id}" ${v ? 'checked' : ''}> ${txt}</label>`;
+    const tripRows = trips.map(t => `<label class="inline share-trip"><input type="checkbox" data-trip="${t.id}" ${(cfg.tripIds || []).includes(t.id) ? 'checked' : ''}> ${esc(t.name)}</label>`).join('');
+    openDialog(`${title}
+      ${on ? `<p class="hint">✅ ${T('Ton globe est partagé. Toute personne qui a ce lien peut le regarder, sans rien pouvoir modifier. Tes nouveaux voyages y apparaissent automatiquement.', 'Your globe is shared. Anyone with this link can view it, without being able to change anything. Your new trips appear automatically.', 'Seu globo está compartilhado. Qualquer pessoa com este link pode vê-lo, sem poder modificar nada. Suas novas viagens aparecem automaticamente.', 'Tu globo está compartido. Cualquiera con este enlace puede verlo, sin poder modificar nada. Tus nuevos viajes aparecen automáticamente.', 'Il tuo globo è condiviso. Chiunque abbia questo link può guardarlo, senza poter modificare nulla. I tuoi nuovi viaggi compaiono automaticamente.', 'Dein Globus ist geteilt. Jeder mit diesem Link kann ihn ansehen, ohne etwas ändern zu können. Neue Reisen erscheinen automatisch.')}</p>
+        <div class="share-link"><input id="sh-link" readonly value="${esc(link)}" onclick="this.select()"><button class="btn btn-primary" id="sh-copy">📋 ${T('Copier', 'Copy', 'Copiar', 'Copiar', 'Copia', 'Kopieren')}</button>${navigator.share ? `<button class="btn btn-ghost" id="sh-send">📤</button>` : ''}</div>`
+      : `<p class="hint">${T("Crée un lien à envoyer à tes proches : ils verront ton globe, tes lieux et tes photos, sans compte et sans rien installer, mais ne pourront rien modifier. Quand tu ajoutes un voyage, ils le verront aussi.", 'Create a link to send to your loved ones: they will see your globe, places and photos, with no account and nothing to install, but they will not be able to change anything. When you add a trip, they will see it too.', 'Crie um link para enviar aos seus próximos: eles verão seu globo, seus lugares e suas fotos, sem conta e sem instalar nada, mas não poderão modificar nada. Quando você adicionar uma viagem, eles também a verão.', 'Crea un enlace para enviar a tus allegados: verán tu globo, tus lugares y tus fotos, sin cuenta ni instalar nada, pero no podrán modificar nada. Cuando añadas un viaje, ellos también lo verán.', 'Crea un link da inviare ai tuoi cari: vedranno il tuo globo, i tuoi luoghi e le tue foto, senza account e senza installare nulla, ma non potranno modificare niente. Quando aggiungi un viaggio, lo vedranno anche loro.', 'Erstelle einen Link für deine Liebsten: Sie sehen deinen Globus, deine Orte und Fotos, ohne Konto und ohne Installation, können aber nichts ändern. Wenn du eine Reise hinzufügst, sehen sie sie auch.')}</p>`}
+      <label>${T('Ce que tu partages', 'What you share', 'O que você compartilha', 'Lo que compartes', 'Cosa condividi', 'Was du teilst')}</label>
+      <div class="seg" id="sh-scope"><button data-v="all" class="${cfg.scope !== 'trips' ? 'active' : ''}">${T('Tout mon carnet', 'My whole journal', 'Todo o meu diário', 'Todo mi diario', 'Tutto il mio diario', 'Mein ganzes Tagebuch')}</button><button data-v="trips" class="${cfg.scope === 'trips' ? 'active' : ''}" ${trips.length ? '' : 'disabled'}>${T('Certains voyages', 'Some trips', 'Algumas viagens', 'Algunos viajes', 'Alcuni viaggi', 'Einige Reisen')}</button></div>
+      <div id="sh-trips" class="share-trips ${cfg.scope === 'trips' ? '' : 'hidden'}">${tripRows}</div>
+      ${chk('sh-notes', cfg.hideNotes, T('Cacher mes notes et récits', 'Hide my notes and stories', 'Esconder minhas notas e relatos', 'Ocultar mis notas y relatos', 'Nascondi le mie note e i racconti', 'Meine Notizen und Berichte ausblenden'))}
+      ${chk('sh-comp', cfg.hideCompanions, T('Cacher les noms de mes compagnons de voyage', 'Hide the names of my travel companions', 'Esconder os nomes dos meus companheiros de viagem', 'Ocultar los nombres de mis compañeros de viaje', 'Nascondi i nomi dei miei compagni di viaggio', 'Namen meiner Reisebegleiter ausblenden'))}
+      ${chk('sh-lived', cfg.hideLived, T("Cacher les lieux où j'ai vécu", "Hide the places where I've lived", 'Esconder os lugares onde morei', 'Ocultar los lugares donde he vivido', 'Nascondi i luoghi dove ho vissuto', 'Orte ausblenden, an denen ich gelebt habe'))}
+      <div id="sh-progress" class="hint"></div>
+      <div class="dialog-actions">${on ? `<button class="btn btn-ghost btn-danger" id="sh-stop">${T('Arrêter le partage', 'Stop sharing', 'Parar de compartilhar', 'Dejar de compartir', 'Interrompi la condivisione', 'Teilen beenden')}</button>` : `<button class="btn btn-ghost" onclick="closeDialog()">${T('Annuler', 'Cancel', 'Cancelar', 'Cancelar', 'Annulla', 'Abbrechen')}</button>`}<button class="btn btn-primary" id="sh-go">${on ? T('Enregistrer', 'Save', 'Salvar', 'Guardar', 'Salva', 'Speichern') : '🔗 ' + T('Créer le lien', 'Create the link', 'Criar o link', 'Crear el enlace', 'Crea il link', 'Link erstellen')}</button></div>`);
+    $('sh-scope').querySelectorAll('button').forEach(b => b.onclick = () => { $('sh-scope').querySelectorAll('button').forEach(x => x.classList.toggle('active', x === b)); $('sh-trips').classList.toggle('hidden', b.dataset.v !== 'trips'); });
+    if ($('sh-copy')) $('sh-copy').onclick = () => copyShareLink(link);
+    if ($('sh-send')) $('sh-send').onclick = () => navigator.share({ title: settings.title || document.title, url: link }).catch(() => {});
+    $('sh-go').onclick = doShare;
+    if ($('sh-stop')) $('sh-stop').onclick = doStopShare;
+  }
+  function copyShareLink(link) {
+    const ok = () => toast(L('📋 Lien copié : colle-le dans un message', '📋 Link copied: paste it into a message', { pt: `📋 Link copiado: cole-o numa mensagem`, es: `📋 Enlace copiado: pégalo en un mensaje`, it: `📋 Link copiato: incollalo in un messaggio`, de: `📋 Link kopiert: füge ihn in eine Nachricht ein` }));
+    const fallback = () => { const i = $('sh-link'); if (i) { i.select(); try { document.execCommand('copy'); ok(); } catch (e) {} } };
+    if (navigator.clipboard && navigator.clipboard.writeText) navigator.clipboard.writeText(link).then(ok, fallback); else fallback();
+  }
+  async function doShare() {
+    const cfg = {
+      scope: $('sh-scope').querySelector('.active').dataset.v,
+      tripIds: [...document.querySelectorAll('#sh-trips [data-trip]:checked')].map(x => x.dataset.trip),
+      hideNotes: $('sh-notes').checked, hideCompanions: $('sh-comp').checked, hideLived: $('sh-lived').checked
+    };
+    if (cfg.scope === 'trips' && !cfg.tripIds.length) return toast(L('Choisis au moins un voyage', 'Pick at least one trip', { pt: `Escolha pelo menos uma viagem`, es: `Elige al menos un viaje`, it: `Scegli almeno un viaggio`, de: `Wähle mindestens eine Reise` }));
+    if (!tokenOk()) { try { await requestToken(); } catch (e) { toast(L('☁️ Connexion à Google impossible, réessaie.', '☁️ Could not connect to Google, try again.', { pt: `☁️ Não foi possível conectar ao Google, tente de novo.`, es: `☁️ No se pudo conectar con Google, inténtalo de nuevo.`, it: `☁️ Impossibile connettersi a Google, riprova.`, de: `☁️ Verbindung zu Google fehlgeschlagen, versuche es erneut.` })); return; } }
+    const btn = $('sh-go'), prog = $('sh-progress');
+    btn.disabled = true;
+    const say = t => { if (prog) prog.textContent = t; };
+    try {
+      say(L('Envoi des photos qui manquent dans ton Drive…', 'Uploading missing photos to your Drive…', { pt: `Enviando as fotos que faltam no seu Drive…`, es: `Subiendo las fotos que faltan a tu Drive…`, it: `Caricamento delle foto mancanti sul tuo Drive…`, de: `Fehlende Fotos werden in dein Drive hochgeladen…` }));
+      while (Sync.busy) await new Promise(r => setTimeout(r, 300));
+      await syncNow();
+      if (Sync.state === 'auth') throw Object.assign(new Error('auth'), { auth: true });
+      say(L('Préparation du lien…', 'Preparing the link…', { pt: `Preparando o link…`, es: `Preparando el enlace…`, it: `Preparazione del link…`, de: `Link wird vorbereitet…` }));
+      const id = await publishShare(cfg, (d, n) => say(L(`Préparation des photos… ${d}/${n}`, `Preparing photos… ${d}/${n}`, { pt: `Preparando as fotos… ${d}/${n}`, es: `Preparando las fotos… ${d}/${n}`, it: `Preparazione delle foto… ${d}/${n}`, de: `Fotos werden vorbereitet… ${d}/${n}` })));
+      const was = shareOn();
+      await Store.saveSettings({ ...settings, share: { ...cfg, on: true, fileId: id } });
+      openShareDialog();
+      toast(was ? L('✅ Partage mis à jour', '✅ Sharing updated', { pt: `✅ Compartilhamento atualizado`, es: `✅ Compartido actualizado`, it: `✅ Condivisione aggiornata`, de: `✅ Freigabe aktualisiert` }) : L('🔗 Ton lien est prêt : copie-le et envoie-le à tes proches', '🔗 Your link is ready: copy it and send it to your loved ones', { pt: `🔗 Seu link está pronto: copie e envie aos seus próximos`, es: `🔗 Tu enlace está listo: cópialo y envíalo a tus allegados`, it: `🔗 Il tuo link è pronto: copialo e invialo ai tuoi cari`, de: `🔗 Dein Link ist bereit: Kopiere ihn und schick ihn deinen Liebsten` }));
+    } catch (e) {
+      console.warn(e);
+      say('');
+      toast(e.auth ? L('☁️ Reconnecte-toi à Google puis réessaie.', '☁️ Sign in to Google again, then retry.', { pt: `☁️ Conecte-se de novo ao Google e tente outra vez.`, es: `☁️ Vuelve a conectarte a Google e inténtalo de nuevo.`, it: `☁️ Riconnettiti a Google e riprova.`, de: `☁️ Melde dich erneut bei Google an und versuche es noch einmal.` }) : L('Le partage a échoué. Vérifie ta connexion et réessaie.', 'Sharing failed. Check your connection and try again.', { pt: `O compartilhamento falhou. Verifique sua conexão e tente de novo.`, es: `No se pudo compartir. Comprueba tu conexión e inténtalo de nuevo.`, it: `Condivisione non riuscita. Controlla la connessione e riprova.`, de: `Teilen fehlgeschlagen. Prüfe deine Verbindung und versuche es erneut.` }));
+    } finally { if ($('sh-go')) $('sh-go').disabled = false; }
+  }
+  function doStopShare() {
+    confirmDialog(L('Arrêter le partage ?', 'Stop sharing?', { pt: `Parar de compartilhar?`, es: `¿Dejar de compartir?`, it: `Interrompere la condivisione?`, de: `Teilen beenden?` }),
+      L("Le lien ne marchera plus : les personnes qui l'ont ne verront plus ton globe. Tu pourras en créer un nouveau plus tard.", 'The link will stop working: people who have it will no longer see your globe. You can create a new one later.', { pt: `O link vai parar de funcionar: quem o tem não verá mais seu globo. Você poderá criar um novo depois.`, es: `El enlace dejará de funcionar: quienes lo tengan ya no verán tu globo. Podrás crear uno nuevo más adelante.`, it: `Il link smetterà di funzionare: chi lo ha non vedrà più il tuo globo. Potrai crearne uno nuovo più tardi.`, de: `Der Link funktioniert dann nicht mehr: Wer ihn hat, sieht deinen Globus nicht mehr. Du kannst später einen neuen erstellen.` }),
+      L('Arrêter le partage', 'Stop sharing', { pt: `Parar de compartilhar`, es: `Dejar de compartir`, it: `Interrompi la condivisione`, de: `Teilen beenden` }),
+      async () => {
+        if (!tokenOk()) { try { await requestToken(); } catch (e) { return; } }
+        toast(L('Arrêt du partage…', 'Stopping sharing…', { pt: `Encerrando o compartilhamento…`, es: `Dejando de compartir…`, it: `Interruzione della condivisione…`, de: `Teilen wird beendet…` }));
+        try {
+          await stopShare();
+          const s = { ...settings }; delete s.share;
+          await Store.saveSettings(s);
+          openShareDialog();
+          toast(L('🔒 Partage arrêté : le lien ne marche plus', '🔒 Sharing stopped: the link no longer works', { pt: `🔒 Compartilhamento encerrado: o link não funciona mais`, es: `🔒 Se dejó de compartir: el enlace ya no funciona`, it: `🔒 Condivisione interrotta: il link non funziona più`, de: `🔒 Teilen beendet: Der Link funktioniert nicht mehr` }));
+        } catch (e) { console.warn(e); toast(L("Impossible d'arrêter le partage maintenant, réessaie.", "Couldn't stop sharing right now, try again.", { pt: `Não foi possível parar agora, tente de novo.`, es: `No se pudo dejar de compartir ahora, inténtalo de nuevo.`, it: `Impossibile interrompere ora, riprova.`, de: `Teilen konnte gerade nicht beendet werden, versuche es erneut.` })); }
+      });
+  }
+  // Côté visiteur : lecture du carnet partagé
+  const sharedFile = id => `${GD_API}/files/${id}?alt=media&key=${encodeURIComponent(GDRIVE_API_KEY)}`;
+  async function sharedSrc(id) {
+    const f = SHARED && SHARED.media && SHARED.media[id];
+    if (!f) throw new Error('missing');
+    if (!SHARED.p) SHARED.p = new Map();
+    if (!SHARED.p.has(id)) {
+      const p = fetch(sharedFile(f)).then(r => { if (!r.ok) throw new Error('missing'); return r.blob(); }).then(b => URL.createObjectURL(b));
+      SHARED.p.set(id, p); p.catch(() => SHARED.p.delete(id));
+    }
+    return SHARED.p.get(id);
   }
 
   // ═════════════════════════════════════════════════════════════════════
@@ -4736,6 +4950,7 @@ Pantanal|BR|-17.6|-57.0`.split('\n').map(l => { const [names, c, la, ln, rk] = l
     $('menu-music').textContent = m ? '♪ ' + m.name : L('Aucune musique', 'No music', {pt: `Sem música`, es: `Sin música`, it: `Nessuna musica`, de: `Keine Musik`});
     document.querySelectorAll('[data-lang]').forEach(b => b.classList.toggle('active', b.dataset.lang === LANG));
     document.querySelectorAll('.local-only').forEach(el => el.classList.toggle('hidden', mode !== 'local'));
+    { const sh = $('menu-share'); if (sh) sh.classList.toggle('hidden', !shareAvailable()); }
     updateInstallItem();
     document.querySelectorAll('.style-row button[data-style]').forEach(b => b.classList.toggle('active', b.dataset.style === globeStyle));
     const ls = $('menu-lite-state'); if (ls) ls.textContent = LITE ? L('Activé : globe plus léger pour les téléphones moins puissants', 'On: lighter globe for less powerful phones', {pt: `Ativado: globo mais leve para celulares menos potentes`, es: `Activado: globo más ligero para móviles menos potentes`, it: `Attiva: globo più leggero per telefoni meno potenti`, de: `An: leichterer Globus für schwächere Handys`}) : L('Désactivé : à activer si l’appli rame ou plante', 'Off: turn on if the app is slow or crashes', {pt: `Desativado: ative se o app ficar lento ou travar`, es: `Desactivado: actívalo si la app va lenta o se bloquea`, it: `Disattiva: attivala se l'app è lenta o si blocca`, de: `Aus: einschalten, wenn die App ruckelt oder abstürzt`});
@@ -4904,6 +5119,10 @@ Pantanal|BR|-17.6|-57.0`.split('\n').map(l => { const [names, c, la, ln, rk] = l
     booted = true;
     realCanWrite = canWrite; realCanUpload = canUpload;
     if (mode === 'embedded') guest = false;
+    if (SHARED) {
+      const bd = document.querySelector('.souvenir-badge');
+      if (bd) { ['en', 'pt', 'es', 'it', 'de'].forEach(k => bd.removeAttribute('data-' + k)); bd.textContent = '👀 ' + L('Lecture seule', 'View only', {pt: `Só leitura`, es: `Solo lectura`, it: `Sola lettura`, de: `Nur ansehen`}); }
+    }
     applyGuest();
     updateBranding();
     document.body.classList.add('style-' + globeStyle);
